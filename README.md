@@ -70,11 +70,11 @@ netlify_deploy.bat --check
 1. 檢查 Node.js、npm 與 Netlify CLI。
 2. 呼叫 Netlify API 檢查登入狀態。
 3. 若尚未登入，自動執行 `netlify login --new` 並開啟瀏覽器；使用者需在瀏覽器選擇正確的 Netlify 帳號並授權。
-4. 登入後檢查本機專案連結；若尚未連結，自動執行 `netlify link --name xuri-sudoku`。
+4. 登入後檢查本機專案連結；若尚未連結，自動執行 `netlify link --name shu-sudoku-mickey8396`。
 5. 安裝缺少的套件、建置靜態網站並確認 `out/index.html`。
 6. 使用 Netlify CLI 發布到 Production。
 
-Netlify 的本機連結資料位於被 Git 忽略的 `.netlify/`，因此換電腦後重新連結是正常流程。如果登入的帳號不擁有 `xuri-sudoku`，批次檔會停止部署；請執行 `netlify logout` 後重新雙擊批次檔並登入正確帳號。
+Netlify 的本機連結資料位於被 Git 忽略的 `.netlify/`，因此換電腦後重新連結是正常流程。如果登入的帳號不擁有 `shu-sudoku-mickey8396`，批次檔會停止部署；請執行 `netlify logout` 後重新雙擊批次檔並登入正確帳號。
 
 ## 專案原則
 

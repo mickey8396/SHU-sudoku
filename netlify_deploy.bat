@@ -4,7 +4,7 @@ title Xuri Sudoku - Netlify Production Deploy
 
 cd /d "%~dp0"
 set "CHECK_ONLY=0"
-set "NETLIFY_SITE_NAME=xuri-sudoku"
+set "NETLIFY_SITE_NAME=shu-sudoku-mickey8396"
 if /I "%~1"=="--check" set "CHECK_ONLY=1"
 
 echo.

@@ -6,8 +6,8 @@ This repository contains **序日** (`xuri-sudoku`), a mobile-first Traditional 
 
 The production site is a fully static Next.js export deployed to Netlify with the Netlify CLI. Do not assume GitHub-based deployment.
 
-- Production URL: `https://xuri-sudoku.netlify.app`
-- Netlify site name: `xuri-sudoku`
+- Production URL: `https://shu-sudoku-mickey8396.netlify.app`
+- Netlify site name: `shu-sudoku-mickey8396`
 - Static output: `out/`
 - Required entry file after build: `out/index.html`
 
@@ -168,7 +168,7 @@ The batch file must remain English ASCII only to avoid Windows command-shell enc
 1. Check required tools.
 2. Detect Netlify authentication with `netlify api getCurrentUser`.
 3. Open browser login with `netlify login --new` when no login exists.
-4. Link an unlinked computer with `netlify link --name xuri-sudoku`.
+4. Link an unlinked computer with `netlify link --name shu-sudoku-mickey8396`.
 5. Build the static export.
 6. Require `out/index.html` before production deployment.
 7. Deploy with `netlify deploy --prod --no-build`.

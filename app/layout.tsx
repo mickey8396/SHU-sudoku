@@ -18,7 +18,7 @@ const serif = Noto_Serif_TC({
   fallback: ["Songti TC", "STSong", "serif"],
 });
 
-const origin = process.env.URL ?? "https://xuri-sudoku.netlify.app";
+const origin = process.env.URL ?? "https://shu-sudoku-mickey8396.netlify.app";
 const appIcon = "/icons/stages/stage-01-morning-mist-192.webp";
 const title = "序日｜安靜地玩一題數獨";
 const description =
