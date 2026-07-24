@@ -1,10 +1,10 @@
-export type DifficultyId = "starter" | "easy" | "focus" | "hard" | "master";
+export type DifficultyId = "relaxed" | "focused" | "intense";
 
 export type Difficulty = {
   id: DifficultyId;
   level: number;
   label: string;
-  shortLabel: string;
+  englishLabel: string;
   description: string;
   clues: number;
   hintLimit: number;
@@ -22,84 +22,105 @@ const FRESH_PUZZLE_ATTEMPTS = 50;
 
 export const DIFFICULTIES: Difficulty[] = [
   {
-    id: "starter",
+    id: "relaxed",
     level: 1,
-    label: "入門",
-    shortLabel: "01",
-    description: "節奏輕盈，適合暖身",
-    clues: 46,
-    hintLimit: 5,
-    baseScore: 500,
-  },
-  {
-    id: "easy",
-    level: 2,
     label: "輕鬆",
-    shortLabel: "02",
-    description: "需要一點觀察力",
-    clues: 40,
-    hintLimit: 4,
-    baseScore: 850,
+    englishLabel: "RELAXED",
+    description: "線索充足，適合暖身與放鬆",
+    clues: 42,
+    hintLimit: 5,
+    baseScore: 800,
   },
   {
-    id: "focus",
-    level: 3,
+    id: "focused",
+    level: 2,
     label: "專注",
-    shortLabel: "03",
-    description: "適合一段完整的專注時間",
+    englishLabel: "FOCUSED",
+    description: "需要一段完整、不被打斷的思考",
     clues: 34,
     hintLimit: 3,
-    baseScore: 1_300,
+    baseScore: 1_400,
   },
   {
-    id: "hard",
-    level: 4,
-    label: "挑戰",
-    shortLabel: "04",
-    description: "線索稀少，需要多步推理",
-    clues: 29,
-    hintLimit: 2,
-    baseScore: 2_000,
-  },
-  {
-    id: "master",
-    level: 5,
-    label: "大師",
-    shortLabel: "05",
-    description: "留給想安靜燃燒腦力的你",
-    clues: 25,
+    id: "intense",
+    level: 3,
+    label: "極限",
+    englishLabel: "INTENSE",
+    description: "線索精簡，留給想追到底的時刻",
+    clues: 27,
     hintLimit: 1,
-    baseScore: 3_000,
+    baseScore: 2_300,
   },
 ];
 
+type RandomSource = () => number;
+
 const range = (length: number) => Array.from({ length }, (_, index) => index);
 
-function shuffled<T>(input: T[]): T[] {
+function seededRandom(seed: string): RandomSource {
+  let hash = 2166136261;
+  for (let index = 0; index < seed.length; index += 1) {
+    hash ^= seed.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return () => {
+    hash += 0x6d2b79f5;
+    let value = hash;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return ((value ^ (value >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function shuffled<T>(input: T[], random: RandomSource): T[] {
   const output = [...input];
-  for (let i = output.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [output[i], output[j]] = [output[j], output[i]];
+  for (let index = output.length - 1; index > 0; index -= 1) {
+    const target = Math.floor(random() * (index + 1));
+    [output[index], output[target]] = [output[target], output[index]];
   }
   return output;
 }
 
-function shuffledGroups(): number[] {
-  return shuffled(range(3)).flatMap((group) =>
-    shuffled(range(3)).map((offset) => group * 3 + offset),
+function shuffledGroups(random: RandomSource): number[] {
+  return shuffled(range(3), random).flatMap((group) =>
+    shuffled(range(3), random).map((offset) => group * 3 + offset),
   );
 }
 
-function makeSolvedBoard(): number[] {
-  const rows = shuffledGroups();
-  const columns = shuffledGroups();
-  const digits = shuffled(range(9).map((index) => index + 1));
+function makeSolvedBoard(random: RandomSource): number[] {
+  const rows = shuffledGroups(random);
+  const columns = shuffledGroups(random);
+  const digits = shuffled(range(9).map((index) => index + 1), random);
   const pattern = (row: number, column: number) =>
     (row * 3 + Math.floor(row / 3) + column) % 9;
 
   return rows.flatMap((row) =>
     columns.map((column) => digits[pattern(row, column)]),
   );
+}
+
+function validCandidates(board: number[], index: number): number[] {
+  const row = Math.floor(index / 9);
+  const column = index % 9;
+  const used = new Set<number>();
+
+  for (let cursor = 0; cursor < 9; cursor += 1) {
+    used.add(board[row * 9 + cursor]);
+    used.add(board[cursor * 9 + column]);
+  }
+
+  const startRow = Math.floor(row / 3) * 3;
+  const startColumn = Math.floor(column / 3) * 3;
+  for (let rowOffset = 0; rowOffset < 3; rowOffset += 1) {
+    for (let columnOffset = 0; columnOffset < 3; columnOffset += 1) {
+      used.add(board[(startRow + rowOffset) * 9 + startColumn + columnOffset]);
+    }
+  }
+
+  return range(9)
+    .map((candidate) => candidate + 1)
+    .filter((candidate) => !used.has(candidate));
 }
 
 function countSolutions(board: number[], limit = 2): number {
@@ -139,32 +160,13 @@ function countSolutions(board: number[], limit = 2): number {
   return solutions;
 }
 
-function validCandidates(board: number[], index: number): number[] {
-  const row = Math.floor(index / 9);
-  const column = index % 9;
-  const used = new Set<number>();
-
-  for (let cursor = 0; cursor < 9; cursor += 1) {
-    used.add(board[row * 9 + cursor]);
-    used.add(board[cursor * 9 + column]);
-  }
-
-  const startRow = Math.floor(row / 3) * 3;
-  const startColumn = Math.floor(column / 3) * 3;
-  for (let rowOffset = 0; rowOffset < 3; rowOffset += 1) {
-    for (let columnOffset = 0; columnOffset < 3; columnOffset += 1) {
-      used.add(board[(startRow + rowOffset) * 9 + startColumn + columnOffset]);
-    }
-  }
-
-  return range(9)
-    .map((candidate) => candidate + 1)
-    .filter((candidate) => !used.has(candidate));
-}
-
-function carvePuzzle(solution: number[], targetClues: number): number[] {
+function carvePuzzle(
+  solution: number[],
+  targetClues: number,
+  random: RandomSource,
+): number[] {
   const puzzle = [...solution];
-  const positions = shuffled(range(81));
+  const positions = shuffled(range(81), random);
   let clueCount = 81;
 
   for (const position of positions) {
@@ -198,19 +200,28 @@ function remapPuzzleDigits(
   };
 }
 
+/**
+ * A seed makes a puzzle deterministic. Daily challenges use
+ * `date + difficulty + version`, so every device receives the same board.
+ * Free play omits the seed and continues to avoid recent local puzzles.
+ */
 export function createPuzzle(
   difficultyId: DifficultyId,
   recentSignatures: string[] = [],
+  seed?: string,
 ): Puzzle {
   const difficulty =
     DIFFICULTIES.find((item) => item.id === difficultyId) ?? DIFFICULTIES[0];
-  const recent = new Set(recentSignatures.filter((signature) => typeof signature === "string"));
+  const recent = new Set(
+    recentSignatures.filter((signature) => typeof signature === "string"),
+  );
+  const random = seed ? seededRandom(seed) : Math.random;
 
   for (let attempt = 0; attempt < FRESH_PUZZLE_ATTEMPTS; attempt += 1) {
-    const solution = makeSolvedBoard();
-    const puzzle = carvePuzzle(solution, difficulty.clues);
+    const solution = makeSolvedBoard(random);
+    const puzzle = carvePuzzle(solution, difficulty.clues, random);
 
-    for (const offset of shuffled(range(9))) {
+    for (const offset of shuffled(range(9), random)) {
       const candidate = remapPuzzleDigits(puzzle, solution, offset);
       if (!recent.has(candidate.signature)) return candidate;
     }
@@ -233,9 +244,13 @@ export function calculateScore(
   mistakes: number,
   hints: number,
 ): { total: number; timeBonus: number; cleanBonus: number; penalties: number } {
-  const timeTarget = [0, 420, 600, 840, 1_200, 1_500][difficulty.level];
-  const timeBonus = Math.max(0, Math.round((timeTarget - seconds) * 0.65));
-  const cleanBonus = mistakes === 0 ? Math.round(difficulty.baseScore * 0.2) : 0;
+  const timeTargets = [0, 600, 900, 1_500];
+  const timeBonus = Math.max(
+    0,
+    Math.round((timeTargets[difficulty.level] - seconds) * 0.65),
+  );
+  const cleanBonus =
+    mistakes === 0 ? Math.round(difficulty.baseScore * 0.2) : 0;
   const penalties = mistakes * 45 + hints * 120;
   const total = Math.max(
     100,

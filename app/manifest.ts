@@ -6,13 +6,13 @@ export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "序日",
-    short_name: "序日",
-    description: "留一格時間，給自己。以安靜的節奏完成五章數獨旅程。",
+    name: "SITE 81 數獨",
+    short_name: "SITE 81",
+    description: "Designer for Designer。81 格，不接受差不多。",
     start_url: "/",
     display: "standalone",
-    background_color: "#fbf8f1",
-    theme_color: "#fbf8f1",
+    background_color: "#e9e6dc",
+    theme_color: "#e9e6dc",
     lang: "zh-Hant",
     orientation: "portrait",
     icons: [
