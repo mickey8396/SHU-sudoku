@@ -1,7 +1,5 @@
 import type { MetadataRoute } from "next";
 
-const appIcon = "/icons/stages/stage-01-morning-mist-192.webp";
-
 export const dynamic = "force-static";
 
 export default function manifest(): MetadataRoute.Manifest {
@@ -17,9 +15,15 @@ export default function manifest(): MetadataRoute.Manifest {
     orientation: "portrait",
     icons: [
       {
-        src: appIcon,
+        src: "/icons/site81/site81-icon-192.png",
         sizes: "192x192",
-        type: "image/webp",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/icons/site81/site81-icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
         purpose: "any",
       },
     ],

@@ -26,6 +26,7 @@ Read `PROJECT_PRINCIPLES.md` before changing product behavior, visual design, ga
 - `app/globals.css`: the complete light/dark monthly visual system and 320–480px behavior.
 - `app/layout.tsx`: SITE 81 metadata, fonts, social metadata, and viewport.
 - `app/manifest.ts`: installable Web App identity.
+- `public/icons/site81/`: 1024px master plus 512px, 192px, and 180px SITE 81 App Icon exports.
 - `public/sw.js`: same-origin offline runtime cache.
 - `tests/sudoku.test.ts`: uniqueness, daily determinism, history, hint limits, and timer formatting.
 - `tests/rendered-html.test.mjs`: static product shell, metadata, manifest, and offline checks.
@@ -91,6 +92,9 @@ After the build, confirm:
 - `out/404.html`
 - `out/manifest.webmanifest`
 - `out/sw.js`
+- `out/icons/site81/site81-icon-180.png`
+- `out/icons/site81/site81-icon-192.png`
+- `out/icons/site81/site81-icon-512.png`
 - `out/og.png`
 
 ## Verification requirements

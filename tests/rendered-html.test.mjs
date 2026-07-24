@@ -13,6 +13,8 @@ test("static export contains the SITE 81 product shell", async () => {
     /rel="manifest"[^>]*href="\/manifest\.webmanifest"/i,
   );
   assert.match(html, /SITE 81/);
+  assert.match(html, /site81-icon-180\.png/);
+  assert.match(html, /site81-icon-192\.png/);
   assert.match(html, /81 格，不接受差不多/);
   assert.match(html, /每日挑戰/);
   assert.match(html, /自由遊玩/);
@@ -46,7 +48,7 @@ test("keeps local-first, offline, and daily challenge decisions explicit", async
   assert.match(principles, /唯一解/);
   assert.match(principles, /手機優先/);
   assert.match(packageJson, /"name": "site81-sudoku"/);
-  assert.match(worker, /site81-shell-v1/);
+  assert.match(worker, /site81-shell-v2/);
   assert.doesNotMatch(packageJson, /react-loading-skeleton/);
   await assert.rejects(access(new URL("app/_sites-preview", root)));
 });
@@ -60,5 +62,15 @@ test("exports an installable SITE 81 Web App manifest", async () => {
   assert.equal(manifest.short_name, "SITE 81");
   assert.equal(manifest.display, "standalone");
   assert.equal(manifest.orientation, "portrait");
+  assert.deepEqual(
+    manifest.icons.map((icon) => [icon.src, icon.sizes, icon.type]),
+    [
+      ["/icons/site81/site81-icon-192.png", "192x192", "image/png"],
+      ["/icons/site81/site81-icon-512.png", "512x512", "image/png"],
+    ],
+  );
+  await access(new URL("out/icons/site81/site81-icon-180.png", root));
+  await access(new URL("out/icons/site81/site81-icon-192.png", root));
+  await access(new URL("out/icons/site81/site81-icon-512.png", root));
   await access(new URL("out/sw.js", root));
 });
