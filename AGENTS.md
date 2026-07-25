@@ -2,183 +2,145 @@
 
 ## Project overview
 
-This repository contains **序日** (`xuri-sudoku`), a mobile-first Traditional Chinese Sudoku web app for a design-conscious audience. The product uses a quiet editorial visual language: low-saturation cream, earth, terracotta, and sage colors; restrained motion; and serif-led typography.
-
-The production site is a fully static Next.js export deployed to Netlify with the Netlify CLI. Do not assume GitHub-based deployment.
+This repository contains **SITE 81**, a mobile-first Traditional Chinese Sudoku PWA for a design-conscious audience. It uses a quiet editorial visual system inspired by luxury hospitality restraint without copying another brand's protected assets.
 
 - Production URL: `https://shu-sudoku-mickey8396.netlify.app`
 - Netlify site name: `shu-sudoku-mickey8396`
+- Architecture: fully static Next.js export
 - Static output: `out/`
-- Required entry file after build: `out/index.html`
+- Required entry file: `out/index.html`
 
-Read `PROJECT_PRINCIPLES.md` before making product, visual, scoring, or interaction changes.
+Read `PROJECT_PRINCIPLES.md` before changing product behavior, visual design, game rules, storage, or navigation.
 
-## Required Codex skills and plugins
+## Required Codex skills
 
-The required capability must be installed and available before changing its area. Do not silently substitute another workflow when a required skill is missing.
-
-- `sites:sites-building` from the Sites plugin: required for substantial changes to `app/page.tsx`, `app/layout.tsx`, `app/manifest.ts`, `app/globals.css`, responsive behavior, navigation, or accessibility. Read its complete `SKILL.md` before editing. This project follows its website-quality workflow but retains the Netlify architecture below.
-- `imagegen`: required when generating or editing raster chapter art, avatars, textures, or the social sharing image. Keep semantic edits in image generation and use deterministic resizing only for the 192px/384px runtime exports. Do not regenerate existing artwork merely because the skill is available.
-- Official Netlify Database skill from [netlify.ai](https://netlify.ai/): install only if the owner chooses the Netlify-native backend path and actual database implementation begins.
-
-If either of the first two skills is unavailable, install or enable the corresponding Codex skill/plugin before doing that class of work. Skill installation is an environment prerequisite, not a reason to add runtime dependencies to this app.
-
-Do **not** install or invoke `sites:sites-hosting` for publication. Hosting is intentionally Netlify CLI, and `.openai/hosting.json` is intentionally absent because it would misroute future agents to OpenAI Sites hosting.
+- `sites:sites-building` is required for substantial changes to the app UI, responsive behavior, navigation, or accessibility. Follow its website-quality workflow while retaining the Netlify architecture.
+- `imagegen` is required only when generating or editing raster artwork, app icons, textures, or the social sharing image.
+- Do not use `sites:sites-hosting`. This project intentionally deploys with Netlify CLI and intentionally has no `.openai/hosting.json`.
 
 ## Source map
 
-- `app/page.tsx`: client-side application UI, game state, profile, statistics, controls, modals, and localStorage integration.
-- `app/sudoku.ts`: five difficulty definitions, randomized solved-board generation, clue removal, unique-solution checks, time formatting, and score calculation.
-- `app/stages.ts`: five chapter definitions, progression normalization, win tracking, and sequential unlock rules.
-- `app/ui-icons.tsx`: resolution-independent inline SVG controls and navigation icons. Do not replace these with emoji.
-- `app/globals.css`: complete mobile-first visual system and responsive behavior.
-- `app/layout.tsx`: fonts, static metadata, Open Graph metadata, and viewport settings.
-- `app/manifest.ts`: installable Web App identity. `name` and `short_name` must remain `序日`; the app icon must use `/icons/stages/stage-01-morning-mist-192.webp` unless the owner explicitly changes it.
-- `public/og.png`: social sharing card. Its displayed Sudoku board must be exactly 9x9.
-- `assets/stage-icons/source/`: high-resolution generated PNG sources for future controlled icon exports. This folder is not published.
-- `public/icons/stages/`: 192px and 384px WebP runtime exports used by responsive `srcset`.
-- `tests/sudoku.test.ts`: generator validity, unique-solution, hint-limit, progression, and repeat-avoidance checks.
-- `tests/rendered-html.test.mjs`: Netlify static-export shell and metadata checks against `out/index.html`.
-- `PROJECT_PRINCIPLES.md`: authoritative product and design principles.
+- `app/page.tsx`: SITE 81 screens, game state, daily/free records, theme preference, calendar, localStorage, and PWA registration.
+- `app/sudoku.ts`: three difficulty definitions, seeded daily generation, randomized free-play generation, unique-solution checks, scoring, and time formatting.
+- `app/ui-icons.tsx`: inline functional SVG icons. Do not replace with emoji.
+- `app/globals.css`: the complete light/dark monthly visual system and 320–480px behavior.
+- `app/layout.tsx`: SITE 81 metadata, fonts, social metadata, and viewport.
+- `app/manifest.ts`: installable Web App identity.
+- `public/icons/site81/`: 1024px master plus 512px, 192px, and 180px SITE 81 App Icon exports.
+- `public/sw.js`: same-origin offline runtime cache.
+- `tests/sudoku.test.ts`: uniqueness, daily determinism, history, hint limits, and timer formatting.
+- `tests/rendered-html.test.mjs`: static product shell, metadata, manifest, and offline checks.
+- `PROJECT_PRINCIPLES.md`: authoritative product and design rules.
 - `netlify.toml`: static Netlify build configuration.
-- `netlify_deploy.bat`: Windows production deployment helper; this file must remain ASCII-only.
+- `netlify_deploy.bat`: ASCII-only Windows production deployment helper.
 
-## Runtime and data boundaries
+`app/stages.ts`, old stage art, and old stage icon exports are legacy files. They may remain for history but must not be restored to the active product without owner approval.
 
-This is a static, browser-only V1. Do not add server-only Next.js features unless the owner explicitly changes the architecture.
+## Runtime and storage boundaries
 
-- `next.config.ts` uses `output: "export"`.
-- Do not use request headers, cookies, Server Actions, dynamic route handlers, SSR-only logic, or the default Next.js image optimizer; these are incompatible with the current static export.
-- Profile and score data are device-local and non-authoritative.
-- Current localStorage keys:
-  - `xuri-sudoku-profile-v1`: display name and avatar.
-  - `xuri-sudoku-stats-v1`: total score, completed games, perfect games, streak, last-played date, and best times.
-  - `xuri-sudoku-puzzle-history-v1`: up to 1,000 recent puzzle signatures used to prevent replay repetition on this device.
-  - `xuri-sudoku-progression-v1`: highest unlocked chapter and per-chapter completion counts.
-- The active puzzle, timer, notes, undo stack, and in-progress game are not persisted. A reload returns to the chapter-selection screen.
-- Do not claim cross-device sync, accounts, cloud saves, or leaderboard integrity without adding an explicit backend and authentication design.
-- If a stored schema changes, create a versioned key or a safe migration. Never silently reinterpret existing user data.
+This is a static browser-only product. Do not add server-only Next.js behavior, request headers, cookies, Server Actions, SSR-only logic, or the default image optimizer.
 
-### Cross-device architecture rule
+Current versioned localStorage keys:
 
-Switching devices never transfers `localStorage`. Any request for cross-device continuity changes this from a browser-only V1 into an authenticated backend product and must include user identity, a backend database, authorization rules, first-sync migration, conflict handling, and account/data deletion.
+- `site81-daily-records-v1`: per-date, per-difficulty best time and completion count.
+- `site81-free-records-v1`: per-difficulty free-play best time and completion count.
+- `site81-settings-v1`: light/dark/system preference.
+- `site81-puzzle-history-v1`: up to 1,000 recent free-play signatures.
+- `site81-active-game-v1`: current unfinished board, notes, time, hints, mistakes, and context.
 
-Recommended default for the smallest implementation surface:
+Never reinterpret an existing key after a schema change. Add a new version or safe migration.
 
-1. Keep the static Next.js export and Netlify CLI hosting.
-2. Use Supabase Auth plus Supabase Postgres.
-3. Enable Row Level Security on every exposed table and scope rows with `auth.uid() = user_id`.
-4. Treat `localStorage` as an offline cache after login; the database becomes authoritative.
-5. Route score writes through a validated server/RPC path if scores will be competitive or public.
-
-Netlify-native alternative: Netlify Identity + Netlify Functions + Netlify Database. Use this only when the owner prefers a single-vendor stack and accepts the current credit-based-plan requirement. Do not use Netlify Blobs as the primary progression database; its last-write-wins model and lack of concurrency control are unsuitable for authoritative game state.
-
-Never expose a Supabase service-role key, Postgres connection string, Netlify access token, or database administrator credential in browser code or `NEXT_PUBLIC_*` variables.
+Do not claim accounts, cloud backup, cross-device synchronization, or authoritative leaderboards. Those require an explicit backend/authentication architecture.
 
 ## Product invariants
 
-- A Sudoku board is always 9 columns by 9 rows, containing 81 cells.
-- Generated puzzles must have exactly one solution.
-- Keep all five difficulty levels working: starter, easy, focus, hard, and master.
-- Starting a game must preserve the order: select an unlocked chapter, select a difficulty, then show the Sudoku board.
-- Chapter progression is sequential. Clearing the current highest unlocked chapter at any difficulty unlocks exactly the next chapter.
-- Clearing a chapter never disables it. Every unlocked/completed chapter remains replayable, each clear increments its completion count, and replay must generate a fresh puzzle rather than reuse a chapter-bound board.
-- Hint allowances are difficulty-specific and currently fixed at 5, 4, 3, 2, and 1 from starter through master.
-- Avoid puzzle repetition using randomized solution transforms, randomized clue removal, digit remapping, and the latest 1,000 device-local signatures. Do not reduce this history limit without explicit owner approval.
-- Scoring must remain explainable. Completion feedback should show the score breakdown.
-- User-facing application copy should remain Traditional Chinese unless the owner requests another locale.
-- Preserve comfortable operation from 320px to 480px widths and account for mobile safe areas.
-- Preserve keyboard access, visible focus states, touch usability, and `prefers-reduced-motion` behavior.
-- Keep the board visually dominant. Avoid neon colors, excessive gamification, ornamental clutter, and disruptive animation.
-- Product graphics and controls must not use emoji. Use the generated stage artwork for chapters/avatars and inline SVG for UI controls.
-- The installable Web App name is exactly `序日`, and its manifest/browser icon is the 192px Morning Mist WebP.
-
-## Image and grid accuracy
-
-Do not trust an image-generation prompt to count Sudoku lines correctly. Any social image containing a complete board must be inspected at full size before use.
-
-For a correct 9x9 board, verify all of the following:
-
-- Exactly 10 vertical lines, including both outer borders.
-- Exactly 10 horizontal lines, including both outer borders.
-- Heavier separators after columns 3 and 6.
-- Heavier separators after rows 3 and 6.
-- The board is fully visible and not hidden by decoration.
-
-Do not replace `public/og.png` if any count is uncertain.
-
-Stage artwork resolution policy:
-
-- Keep the generated 1254px source PNG under `assets/stage-icons/source/` for future controlled exports.
-- Runtime UI must use the 192px/384px WebP files with responsive `srcset`.
-- Do not move source PNG files into `public/` or load them in normal application UI.
-- Do not enlarge a small raster export beyond its intended display size; use SVG for functional icons.
+- Brand: `SITE 81`; line: `81 格，不接受差不多。`; credit: `YCL@2026`.
+- Active modes are Daily Challenge and Free Play. There is no chapter journey.
+- Difficulty IDs and labels are exactly:
+  - `relaxed`: 輕鬆 / RELAXED
+  - `focused`: 專注 / FOCUSED
+  - `intense`: 極限 / INTENSE
+- A Sudoku board is exactly 9×9 and contains 81 cells.
+- Every generated puzzle has exactly one solution.
+- Daily puzzles use `site81-daily-v1:{date}:{difficulty}` and must be deterministic across devices.
+- Past daily dates can be replayed without a game limit. Future dates stay disabled.
+- Any completed difficulty marks participation; all three mark an all-clear day.
+- Free play remains randomized and avoids the latest 1,000 local signatures.
+- Hint limits are 5, 3, and 1 from relaxed through intense.
+- Timer counts upward and is shown as a circular stopwatch.
+- Light/dark/system themes and deterministic monthly palettes remain available.
+- Data and unfinished games remain device-local and usable offline after the first successful load.
+- Controls use SVG icons, not emoji.
+- User-facing copy remains Traditional Chinese unless the owner requests another locale.
+- Preserve keyboard access, visible focus, safe areas, reduced motion, and comfortable 320–480px operation.
 
 ## Development commands
 
-On Windows PowerShell, prefer the `.cmd` executables if script execution policy blocks `.ps1` wrappers.
+On Windows PowerShell, use `.cmd` executables when execution policy blocks `.ps1` wrappers.
 
 ```powershell
 npm.cmd install
-npm.cmd run dev
-npm.cmd run lint
 npx.cmd tsc --noEmit
+npm.cmd run lint
 npm.cmd test
 npm.cmd run build:netlify
 ```
 
-After `npm.cmd run build:netlify`, confirm that `out/index.html`, `out/404.html`, `out/manifest.webmanifest`, `out/og.png`, and the configured 192px app icon exist.
+After the build, confirm:
+
+- `out/index.html`
+- `out/404.html`
+- `out/manifest.webmanifest`
+- `out/sw.js`
+- `out/icons/site81/site81-icon-180.png`
+- `out/icons/site81/site81-icon-192.png`
+- `out/icons/site81/site81-icon-512.png`
+- `out/og.png`
 
 ## Verification requirements
 
-For game-logic changes:
+For game or storage changes:
 
-1. Run `npx.cmd tsc --noEmit`.
-2. Run `npm.cmd run lint`.
-3. Run `npm.cmd test`.
-4. Confirm all five levels still generate valid uniquely solvable puzzles.
+1. Run TypeScript checking.
+2. Run lint.
+3. Run the full test suite.
+4. Confirm all three levels generate valid unique puzzles.
+5. Confirm identical daily seeds generate identical puzzles.
 
 For UI changes:
 
-1. Run type checking, lint, and tests.
+1. Run all checks above.
 2. Run `npm.cmd run build:netlify`.
-3. Confirm `out/index.html` exists.
-4. Check mobile layout and interaction behavior when browser QA is requested or available.
-
-For metadata, manifest, icon, or social-image changes, also confirm that the production URL, `/manifest.webmanifest`, the Morning Mist app icon, and `/og.png` references are correct.
+3. Confirm `out/index.html`.
+4. Check the mobile layout and core interactions when browser QA is available or requested.
 
 ## Netlify deployment
 
-Deployment is an external production action. Do not deploy unless the user explicitly requests it.
-
-The preferred Windows workflow is:
+Deployment is a production action. The owner must explicitly request it. Preferred workflow:
 
 ```bat
 netlify_deploy.bat
 ```
 
-Safe environment check without a build or deployment:
+Safe check:
 
 ```bat
 netlify_deploy.bat --check
 ```
 
-The batch file must remain English ASCII only to avoid Windows command-shell encoding failures. Its expected workflow is:
+Expected production flow:
 
-1. Check required tools.
-2. Detect Netlify authentication with `netlify api getCurrentUser`.
-3. Open browser login with `netlify login --new` when no login exists.
-4. Link an unlinked computer with `netlify link --name shu-sudoku-mickey8396`.
-5. Build the static export.
-6. Require `out/index.html` before production deployment.
-7. Deploy with `netlify deploy --prod --no-build`.
+1. Confirm Netlify authentication.
+2. Link site `shu-sudoku-mickey8396` if required.
+3. Build the static export.
+4. Require `out/index.html`.
+5. Run `netlify deploy --prod --no-build`.
 
-`.netlify/`, `out/`, `.next/`, and dependency folders are generated or machine-local and must not be committed.
+Keep `.netlify/`, `out/`, `.next/`, and dependency folders uncommitted. Keep `netlify_deploy.bat` ASCII-only.
 
 ## Change discipline
 
-- Preserve existing user work and avoid unrelated refactors.
-- Prefer small, testable changes to the current architecture.
-- Keep dependencies minimal; the device-local V1 does not need a backend or state-management library. Cross-device support is a separate authorized architecture change and must follow the backend rule above.
-- Update `README.md`, `PROJECT_PRINCIPLES.md`, tests, and this file when an architectural or deployment decision changes.
-- Never expose Netlify tokens, local account details, or machine-specific paths in committed files.
+- Preserve user work and avoid unrelated refactors.
+- Keep the static, local-first architecture dependency-light.
+- Update `README.md`, `PROJECT_PRINCIPLES.md`, tests, and this file when product or deployment decisions change.
+- Never expose Netlify tokens, GitHub credentials, local account details, or machine-specific paths.

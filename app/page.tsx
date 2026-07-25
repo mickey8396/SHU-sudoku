@@ -1,7 +1,5 @@
 "use client";
 
-/* eslint-disable @next/next/no-img-element -- Stage art uses hand-tuned 192px/384px responsive WebP exports for static hosting. */
-
 import {
   type CSSProperties,
   useCallback,
@@ -14,38 +12,32 @@ import {
   calculateScore,
   createPuzzle,
   DIFFICULTIES,
+  type Difficulty,
   type DifficultyId,
   formatTime,
   PUZZLE_HISTORY_LIMIT,
   type Puzzle,
 } from "./sudoku";
-import {
-  completeStage,
-  createInitialProgression,
-  getStage,
-  normalizeProgression,
-  STAGES,
-  type Stage,
-  type StageId,
-  type StageProgression,
-} from "./stages";
 import { LineIcon } from "./ui-icons";
 
-type View = "game" | "stats" | "profile";
-type GameStep = "stages" | "difficulty" | "playing";
+type View = "home" | "daily" | "free" | "calendar" | "settings" | "game";
+type GameMode = "daily" | "free";
+type ThemePreference = "system" | "light" | "dark";
 
-type Profile = {
-  name: string;
-  avatar: StageId;
+type AttemptRecord = {
+  bestSeconds: number;
+  completions: number;
+  lastCompletedAt: string;
 };
 
-type Stats = {
-  totalScore: number;
-  gamesWon: number;
-  perfectGames: number;
-  streak: number;
-  lastPlayed: string | null;
-  bestTimes: Record<DifficultyId, number | null>;
+type DailyRecord = Partial<Record<DifficultyId, AttemptRecord>>;
+type DailyRecords = Record<string, DailyRecord>;
+type FreeRecords = Partial<Record<DifficultyId, AttemptRecord>>;
+
+type GameSession = {
+  mode: GameMode;
+  dateKey: string;
+  difficultyId: DifficultyId;
 };
 
 type Snapshot = {
@@ -53,132 +45,266 @@ type Snapshot = {
   notes: number[][];
 };
 
-type StageArtworkProps = {
-  stage: Stage;
-  size: number;
-  className?: string;
-  eager?: boolean;
+type SavedGame = {
+  session: GameSession;
+  puzzle: Puzzle;
+  values: number[];
+  notes: number[][];
+  seconds: number;
+  mistakes: number;
+  hints: number;
+  noteMode: boolean;
 };
 
-const PROFILE_KEY = "xuri-sudoku-profile-v1";
-const STATS_KEY = "xuri-sudoku-stats-v1";
-const HISTORY_KEY = "xuri-sudoku-puzzle-history-v1";
-const PROGRESSION_KEY = "xuri-sudoku-progression-v1";
+type Palette = {
+  paper: string;
+  paper2: string;
+  ink: string;
+  quiet: string;
+  line: string;
+  tone: string;
+  solid: string;
+  highlight: string;
+  highlightInk: string;
+};
 
-const DEFAULT_PROFILE: Profile = { name: "旅人", avatar: "morning-mist" };
-const EMPTY_STATS: Stats = {
-  totalScore: 0,
-  gamesWon: 0,
-  perfectGames: 0,
-  streak: 0,
-  lastPlayed: null,
-  bestTimes: {
-    starter: null,
-    easy: null,
-    focus: null,
-    hard: null,
-    master: null,
+const DAILY_RECORDS_KEY = "site81-daily-records-v1";
+const FREE_RECORDS_KEY = "site81-free-records-v1";
+const SETTINGS_KEY = "site81-settings-v1";
+const HISTORY_KEY = "site81-puzzle-history-v1";
+const ACTIVE_GAME_KEY = "site81-active-game-v1";
+
+const LIGHT_PALETTES: Palette[] = [
+  {
+    paper: "#e9e6dc",
+    paper2: "#f4f1e8",
+    ink: "#24231f",
+    quiet: "#777368",
+    line: "#c8c2b5",
+    tone: "#c9b09a",
+    solid: "#805c48",
+    highlight: "#dbc2a8",
+    highlightInk: "#24231f",
   },
-};
+  {
+    paper: "#e4e7df",
+    paper2: "#f2f3ed",
+    ink: "#20251f",
+    quiet: "#6d746b",
+    line: "#bec5ba",
+    tone: "#aebda9",
+    solid: "#526953",
+    highlight: "#c5d0bd",
+    highlightInk: "#20251f",
+  },
+  {
+    paper: "#e9e2da",
+    paper2: "#f5efe9",
+    ink: "#28211e",
+    quiet: "#786d67",
+    line: "#cbbdb3",
+    tone: "#c9a593",
+    solid: "#865440",
+    highlight: "#dbb9a7",
+    highlightInk: "#28211e",
+  },
+  {
+    paper: "#e3e5e5",
+    paper2: "#f0f2f1",
+    ink: "#202425",
+    quiet: "#687174",
+    line: "#bbc2c3",
+    tone: "#a9b9bc",
+    solid: "#4f686d",
+    highlight: "#c0ced0",
+    highlightInk: "#202425",
+  },
+];
 
-function StageArtwork({ stage, size, className = "", eager = false }: StageArtworkProps) {
+const DARK_PALETTES: Palette[] = [
+  {
+    paper: "#22211e",
+    paper2: "#2b2925",
+    ink: "#eee9df",
+    quiet: "#a29c91",
+    line: "#4a4640",
+    tone: "#775f4f",
+    solid: "#c39a7b",
+    highlight: "#d8b89a",
+    highlightInk: "#241f1b",
+  },
+  {
+    paper: "#1e231f",
+    paper2: "#272d28",
+    ink: "#e8ede6",
+    quiet: "#98a197",
+    line: "#414a42",
+    tone: "#526754",
+    solid: "#9fbb9f",
+    highlight: "#b9c9b4",
+    highlightInk: "#1d241e",
+  },
+  {
+    paper: "#251f1c",
+    paper2: "#302723",
+    ink: "#f0e7e0",
+    quiet: "#aa9990",
+    line: "#50423b",
+    tone: "#795243",
+    solid: "#cf9174",
+    highlight: "#dcb09a",
+    highlightInk: "#281d19",
+  },
+  {
+    paper: "#1d2223",
+    paper2: "#252c2e",
+    ink: "#e7ecec",
+    quiet: "#96a1a4",
+    line: "#3f4a4d",
+    tone: "#4f666b",
+    solid: "#9ab8be",
+    highlight: "#b8ccd0",
+    highlightInk: "#192224",
+  },
+];
+
+const blankNotes = () => Array.from({ length: 81 }, () => [] as number[]);
+const rangeNine = () => Array.from({ length: 9 }, (_, index) => index + 1);
+
+function localDateKey(date = new Date()): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function parseDateKey(key: string): Date {
+  const [year, month, day] = key.split("-").map(Number);
+  return new Date(year, month - 1, day, 12);
+}
+
+function shiftDate(key: string, offset: number): string {
+  const date = parseDateKey(key);
+  date.setDate(date.getDate() + offset);
+  return localDateKey(date);
+}
+
+function formatDate(key: string): string {
+  return new Intl.DateTimeFormat("zh-TW", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    weekday: "short",
+  }).format(parseDateKey(key));
+}
+
+function monthPaletteIndex(date: Date): number {
+  return Math.abs(date.getFullYear() * 12 + date.getMonth()) % LIGHT_PALETTES.length;
+}
+
+function isPeer(first: number, second: number): boolean {
+  const firstRow = Math.floor(first / 9);
+  const firstColumn = first % 9;
+  const secondRow = Math.floor(second / 9);
+  const secondColumn = second % 9;
   return (
-    <img
-      alt=""
-      aria-hidden="true"
-      className={`stage-artwork ${className}`.trim()}
-      decoding="async"
-      height={size}
-      loading={eager ? "eager" : "lazy"}
-      sizes={`${size}px`}
-      src={`${stage.imageBase}-192.webp`}
-      srcSet={`${stage.imageBase}-192.webp 192w, ${stage.imageBase}-384.webp 384w`}
-      width={size}
-    />
+    firstRow === secondRow ||
+    firstColumn === secondColumn ||
+    (Math.floor(firstRow / 3) === Math.floor(secondRow / 3) &&
+      Math.floor(firstColumn / 3) === Math.floor(secondColumn / 3))
   );
 }
 
-function FlowSteps({ current }: { current: 1 | 2 | 3 }) {
-  const labels = ["選擇關卡", "選擇難度", "開始數獨"];
-  return (
-    <ol className="flow-steps" aria-label="開始遊戲流程">
-      {labels.map((label, index) => {
-        const step = (index + 1) as 1 | 2 | 3;
-        const state = step < current ? "complete" : step === current ? "active" : "pending";
-        return (
-          <li className={state} key={label} aria-current={step === current ? "step" : undefined}>
-            <span>{step < current ? <LineIcon name="check" size={13} /> : step}</span>
-            <small>{label}</small>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
-function blankNotes(): number[][] {
-  return Array.from({ length: 81 }, () => []);
-}
-
-function isPeer(a: number, b: number): boolean {
-  const aRow = Math.floor(a / 9);
-  const aColumn = a % 9;
-  const bRow = Math.floor(b / 9);
-  const bColumn = b % 9;
-  return (
-    aRow === bRow ||
-    aColumn === bColumn ||
-    (Math.floor(aRow / 3) === Math.floor(bRow / 3) &&
-      Math.floor(aColumn / 3) === Math.floor(bColumn / 3))
-  );
-}
-
-function todayKey(): string {
-  return new Date().toLocaleDateString("sv-SE");
-}
-
-function isYesterday(date: string): boolean {
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  return date === yesterday.toLocaleDateString("sv-SE");
-}
-
-function rankForScore(score: number) {
-  if (score >= 25_000) {
-    return {
-      name: "棕櫚金",
-      next: Math.max(35_000, Math.ceil((score + 1) / 10_000) * 10_000),
-    };
+function safeParse<T>(value: string | null, fallback: T): T {
+  if (!value) return fallback;
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
   }
-  if (score >= 12_000) return { name: "陶土棕", next: 25_000 };
-  if (score >= 5_000) return { name: "鼠尾草", next: 12_000 };
-  if (score >= 1_500) return { name: "晨霧", next: 5_000 };
-  return { name: "初光", next: 1_500 };
 }
 
-function normalizeProfile(value: unknown): Profile {
-  if (!value || typeof value !== "object") return DEFAULT_PROFILE;
-  const candidate = value as Partial<Profile>;
-  const name = typeof candidate.name === "string"
-    ? candidate.name.trim().slice(0, 12) || DEFAULT_PROFILE.name
-    : DEFAULT_PROFILE.name;
-  const avatar = STAGES.some((stage) => stage.id === candidate.avatar)
-    ? candidate.avatar as StageId
-    : DEFAULT_PROFILE.avatar;
-  return { name, avatar };
+function validSavedGame(value: unknown): value is SavedGame {
+  if (!value || typeof value !== "object") return false;
+  const game = value as Partial<SavedGame>;
+  return Boolean(
+    game.session &&
+      game.puzzle &&
+      Array.isArray(game.puzzle.puzzle) &&
+      game.puzzle.puzzle.length === 81 &&
+      Array.isArray(game.puzzle.solution) &&
+      game.puzzle.solution.length === 81 &&
+      Array.isArray(game.values) &&
+      game.values.length === 81 &&
+      Array.isArray(game.notes) &&
+      game.notes.length === 81,
+  );
+}
+
+function updateAttempt(
+  previous: AttemptRecord | undefined,
+  seconds: number,
+): AttemptRecord {
+  return {
+    bestSeconds: previous
+      ? Math.min(previous.bestSeconds, seconds)
+      : seconds,
+    completions: (previous?.completions ?? 0) + 1,
+    lastCompletedAt: new Date().toISOString(),
+  };
+}
+
+function currentStreak(records: DailyRecords): number {
+  let streak = 0;
+  let cursor = localDateKey();
+  while (Object.keys(records[cursor] ?? {}).length > 0) {
+    streak += 1;
+    cursor = shiftDate(cursor, -1);
+  }
+  return streak;
+}
+
+function Mast({
+  kicker,
+  onSettings,
+}: {
+  kicker: string;
+  onSettings: () => void;
+}) {
+  return (
+    <header className="mast">
+      <div>
+        <h1 className="brand">
+          SITE 81 <span>YCL@2026</span>
+        </h1>
+        <p className="kicker">{kicker}</p>
+      </div>
+      <button
+        className="round-button"
+        onClick={onSettings}
+        type="button"
+        aria-label="開啟設定"
+      >
+        <LineIcon name="settings" size={19} />
+      </button>
+    </header>
+  );
 }
 
 export default function Home() {
-  const [view, setView] = useState<View>("game");
-  const [gameStep, setGameStep] = useState<GameStep>("stages");
-  const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
-  const [profileDraft, setProfileDraft] = useState<Profile>(DEFAULT_PROFILE);
-  const [showProfileEditor, setShowProfileEditor] = useState(false);
-  const [stats, setStats] = useState<Stats>(EMPTY_STATS);
-  const [progression, setProgression] = useState<StageProgression>(createInitialProgression);
-  const [selectedStageId, setSelectedStageId] = useState<StageId>("morning-mist");
-  const [promotedStageId, setPromotedStageId] = useState<StageId | null>(null);
-  const [difficultyId, setDifficultyId] = useState<DifficultyId>("easy");
+  const today = localDateKey();
+  const [view, setView] = useState<View>("home");
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const date = parseDateKey(today);
+    return new Date(date.getFullYear(), date.getMonth(), 1, 12);
+  });
+  const [themePreference, setThemePreference] =
+    useState<ThemePreference>("system");
+  const [systemDark, setSystemDark] = useState(false);
+  const [records, setRecords] = useState<DailyRecords>({});
+  const [freeRecords, setFreeRecords] = useState<FreeRecords>({});
+  const [session, setSession] = useState<GameSession | null>(null);
   const [puzzle, setPuzzle] = useState<Puzzle | null>(null);
   const [values, setValues] = useState<number[]>(Array(81).fill(0));
   const [notes, setNotes] = useState<number[][]>(blankNotes);
@@ -190,113 +316,144 @@ export default function Home() {
   const [hints, setHints] = useState(0);
   const [paused, setPaused] = useState(false);
   const [completed, setCompleted] = useState(false);
-  const [victoryScore, setVictoryScore] = useState<ReturnType<typeof calculateScore> | null>(null);
+  const [victoryScore, setVictoryScore] =
+    useState<ReturnType<typeof calculateScore> | null>(null);
   const [generating, setGenerating] = useState(false);
   const [errorCell, setErrorCell] = useState<number | null>(null);
-  const initialized = useRef(false);
+  const [hydrated, setHydrated] = useState(false);
+  const completionHandled = useRef(false);
 
-  const difficulty = useMemo(
-    () => DIFFICULTIES.find((item) => item.id === difficultyId) ?? DIFFICULTIES[1],
-    [difficultyId],
-  );
-  const selectedStage = useMemo(() => getStage(selectedStageId), [selectedStageId]);
-  const profileStage = useMemo(() => getStage(profile.avatar), [profile.avatar]);
-  const promotedStage = useMemo(
-    () => promotedStageId ? getStage(promotedStageId) : null,
-    [promotedStageId],
+  const effectiveMode =
+    themePreference === "system"
+      ? systemDark
+        ? "dark"
+        : "light"
+      : themePreference;
+  const paletteDate = view === "calendar" ? calendarMonth : parseDateKey(selectedDate);
+  const paletteIndex = monthPaletteIndex(paletteDate);
+  const palette =
+    effectiveMode === "dark"
+      ? DARK_PALETTES[paletteIndex]
+      : LIGHT_PALETTES[paletteIndex];
+  const paletteStyle = {
+    "--paper": palette.paper,
+    "--paper-2": palette.paper2,
+    "--ink": palette.ink,
+    "--quiet": palette.quiet,
+    "--line": palette.line,
+    "--tone": palette.tone,
+    "--solid": palette.solid,
+    "--highlight": palette.highlight,
+    "--highlight-ink": palette.highlightInk,
+  } as CSSProperties;
+
+  const difficulty = useMemo<Difficulty>(
+    () =>
+      DIFFICULTIES.find((item) => item.id === session?.difficultyId) ??
+      DIFFICULTIES[0],
+    [session?.difficultyId],
   );
   const hintsRemaining = Math.max(0, difficulty.hintLimit - hints);
 
-  const pushUndo = useCallback(() => {
-    setUndoStack((stack) => [
-      ...stack.slice(-19),
-      { values: [...values], notes: notes.map((cell) => [...cell]) },
-    ]);
-  }, [notes, values]);
-
-  const startNewGame = useCallback((nextDifficulty: DifficultyId) => {
-    setGenerating(true);
-    setCompleted(false);
-    setVictoryScore(null);
-    setPromotedStageId(null);
-    setPaused(false);
-    setSelected(null);
-    setSeconds(0);
-    setMistakes(0);
-    setHints(0);
-    setNoteMode(false);
-    setUndoStack([]);
-
-    window.setTimeout(() => {
-      let recent: string[] = [];
-      try {
-        const storedHistory = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
-        recent = Array.isArray(storedHistory)
-          ? storedHistory.filter((signature): signature is string => typeof signature === "string")
-          : [];
-      } catch {
-        recent = [];
-      }
-      const nextPuzzle = createPuzzle(nextDifficulty, recent);
-      const nextHistory = [
-        nextPuzzle.signature,
-        ...recent.filter((signature) => signature !== nextPuzzle.signature),
-      ].slice(0, PUZZLE_HISTORY_LIMIT);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
-      setPuzzle(nextPuzzle);
-      setValues([...nextPuzzle.puzzle]);
-      setNotes(blankNotes());
-      setDifficultyId(nextDifficulty);
-      setGenerating(false);
-    }, 80);
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const update = () => setSystemDark(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
   }, []);
 
   useEffect(() => {
-    if (initialized.current) return;
-    initialized.current = true;
-
     const hydrationTimer = window.setTimeout(() => {
-      const savedProfile = localStorage.getItem(PROFILE_KEY);
-      const savedStats = localStorage.getItem(STATS_KEY);
-      const savedProgression = localStorage.getItem(PROGRESSION_KEY);
-
-      if (savedProfile) {
-        try {
-          const nextProfile = normalizeProfile(JSON.parse(savedProfile));
-          setProfile(nextProfile);
-          setProfileDraft(nextProfile);
-          localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-        } catch {
-          setShowProfileEditor(true);
-        }
-      } else {
-        window.setTimeout(() => setShowProfileEditor(true), 450);
+      const savedSettings = safeParse<{ theme?: ThemePreference }>(
+        localStorage.getItem(SETTINGS_KEY),
+        {},
+      );
+      if (
+        savedSettings.theme === "light" ||
+        savedSettings.theme === "dark" ||
+        savedSettings.theme === "system"
+      ) {
+        setThemePreference(savedSettings.theme);
       }
+      setRecords(
+        safeParse<DailyRecords>(
+          localStorage.getItem(DAILY_RECORDS_KEY),
+          {},
+        ),
+      );
+      setFreeRecords(
+        safeParse<FreeRecords>(localStorage.getItem(FREE_RECORDS_KEY), {}),
+      );
 
-      if (savedStats) {
-        try {
-          setStats({ ...EMPTY_STATS, ...(JSON.parse(savedStats) as Stats) });
-        } catch {
-          setStats(EMPTY_STATS);
-        }
+      const savedGame = safeParse<unknown>(
+        localStorage.getItem(ACTIVE_GAME_KEY),
+        null,
+      );
+      if (validSavedGame(savedGame)) {
+        setSession(savedGame.session);
+        setPuzzle(savedGame.puzzle);
+        setValues(savedGame.values);
+        setNotes(savedGame.notes);
+        setSeconds(savedGame.seconds);
+        setMistakes(savedGame.mistakes);
+        setHints(savedGame.hints);
+        setNoteMode(savedGame.noteMode);
+        setSelectedDate(savedGame.session.dateKey);
+        setPaused(true);
+        setView("game");
       }
-
-      if (savedProgression) {
-        try {
-          setProgression(normalizeProgression(JSON.parse(savedProgression)));
-        } catch {
-          setProgression(createInitialProgression());
-        }
-      }
+      setHydrated(true);
     }, 0);
 
     return () => window.clearTimeout(hydrationTimer);
   }, []);
 
   useEffect(() => {
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) {
+      return;
+    }
+    navigator.serviceWorker.register("/sw.js").catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (
+      !hydrated ||
+      !session ||
+      !puzzle ||
+      completed ||
+      generating
+    ) {
+      return;
+    }
+    const savedGame: SavedGame = {
+      session,
+      puzzle,
+      values,
+      notes,
+      seconds,
+      mistakes,
+      hints,
+      noteMode,
+    };
+    localStorage.setItem(ACTIVE_GAME_KEY, JSON.stringify(savedGame));
+  }, [
+    completed,
+    generating,
+    hints,
+    hydrated,
+    mistakes,
+    noteMode,
+    notes,
+    puzzle,
+    seconds,
+    session,
+    values,
+  ]);
+
+  useEffect(() => {
     if (
       view !== "game" ||
-      gameStep !== "playing" ||
       !puzzle ||
       paused ||
       completed ||
@@ -304,9 +461,30 @@ export default function Home() {
     ) {
       return;
     }
-    const timer = window.setInterval(() => setSeconds((value) => value + 1), 1_000);
+    const timer = window.setInterval(
+      () => setSeconds((current) => current + 1),
+      1_000,
+    );
     return () => window.clearInterval(timer);
-  }, [completed, gameStep, generating, paused, puzzle, view]);
+  }, [completed, generating, paused, puzzle, view]);
+
+  useEffect(() => {
+    const pauseWhenHidden = () => {
+      if (document.hidden && view === "game" && puzzle && !completed) {
+        setPaused(true);
+      }
+    };
+    document.addEventListener("visibilitychange", pauseWhenHidden);
+    return () =>
+      document.removeEventListener("visibilitychange", pauseWhenHidden);
+  }, [completed, puzzle, view]);
+
+  const pushUndo = useCallback(() => {
+    setUndoStack((stack) => [
+      ...stack.slice(-19),
+      { values: [...values], notes: notes.map((cell) => [...cell]) },
+    ]);
+  }, [notes, values]);
 
   const clearPeerNotes = useCallback((index: number, digit: number) => {
     setNotes((current) =>
@@ -318,50 +496,113 @@ export default function Home() {
     );
   }, []);
 
-  const handleNumber = useCallback((digit: number) => {
-    if (
-      selected === null ||
-      !puzzle ||
-      puzzle.puzzle[selected] !== 0 ||
-      paused ||
-      completed ||
-      generating
-    ) {
-      return;
-    }
+  const startGame = useCallback(
+    (mode: GameMode, difficultyId: DifficultyId, dateKey = selectedDate) => {
+      setView("game");
+      setGenerating(true);
+      setCompleted(false);
+      completionHandled.current = false;
+      setVictoryScore(null);
+      setSession({ mode, dateKey, difficultyId });
+      setSelectedDate(dateKey);
+      setPuzzle(null);
+      setValues(Array(81).fill(0));
+      setNotes(blankNotes());
+      setSelected(null);
+      setUndoStack([]);
+      setNoteMode(false);
+      setSeconds(0);
+      setMistakes(0);
+      setHints(0);
+      setPaused(false);
+      localStorage.removeItem(ACTIVE_GAME_KEY);
 
-    pushUndo();
-    if (noteMode && values[selected] === 0) {
+      window.setTimeout(() => {
+        const recent =
+          mode === "free"
+            ? safeParse<string[]>(localStorage.getItem(HISTORY_KEY), [])
+            : [];
+        const seed =
+          mode === "daily"
+            ? `site81-daily-v1:${dateKey}:${difficultyId}`
+            : undefined;
+        const nextPuzzle = createPuzzle(difficultyId, recent, seed);
+        if (mode === "free") {
+          const nextHistory = [
+            nextPuzzle.signature,
+            ...recent.filter(
+              (signature) => signature !== nextPuzzle.signature,
+            ),
+          ].slice(0, PUZZLE_HISTORY_LIMIT);
+          localStorage.setItem(HISTORY_KEY, JSON.stringify(nextHistory));
+        }
+        setPuzzle(nextPuzzle);
+        setValues([...nextPuzzle.puzzle]);
+        setGenerating(false);
+      }, 80);
+    },
+    [selectedDate],
+  );
+
+  const handleNumber = useCallback(
+    (digit: number) => {
+      if (
+        selected === null ||
+        !puzzle ||
+        puzzle.puzzle[selected] !== 0 ||
+        paused ||
+        completed ||
+        generating
+      ) {
+        return;
+      }
+
+      pushUndo();
+      if (noteMode && values[selected] === 0) {
+        setNotes((current) =>
+          current.map((cellNotes, index) =>
+            index === selected
+              ? cellNotes.includes(digit)
+                ? cellNotes.filter((candidate) => candidate !== digit)
+                : [...cellNotes, digit].sort()
+              : cellNotes,
+          ),
+        );
+        return;
+      }
+
+      const correct = puzzle.solution[selected] === digit;
+      setValues((current) =>
+        current.map((value, index) => (index === selected ? digit : value)),
+      );
       setNotes((current) =>
         current.map((cellNotes, index) =>
-          index === selected
-            ? cellNotes.includes(digit)
-              ? cellNotes.filter((candidate) => candidate !== digit)
-              : [...cellNotes, digit].sort()
-            : cellNotes,
+          index === selected ? [] : cellNotes,
         ),
       );
-      return;
-    }
 
-    const isCorrect = puzzle.solution[selected] === digit;
-    setValues((current) =>
-      current.map((value, index) => (index === selected ? digit : value)),
-    );
-    setNotes((current) =>
-      current.map((cellNotes, index) => (index === selected ? [] : cellNotes)),
-    );
-
-    if (isCorrect) {
-      clearPeerNotes(selected, digit);
-      if (navigator.vibrate) navigator.vibrate(12);
-    } else {
-      setMistakes((count) => count + 1);
-      setErrorCell(selected);
-      window.setTimeout(() => setErrorCell(null), 560);
-      if (navigator.vibrate) navigator.vibrate([24, 35, 24]);
-    }
-  }, [clearPeerNotes, completed, generating, noteMode, paused, puzzle, pushUndo, selected, values]);
+      if (correct) {
+        clearPeerNotes(selected, digit);
+        navigator.vibrate?.(10);
+      } else {
+        setMistakes((current) => current + 1);
+        setErrorCell(selected);
+        window.setTimeout(() => setErrorCell(null), 520);
+        navigator.vibrate?.([22, 35, 22]);
+      }
+    },
+    [
+      clearPeerNotes,
+      completed,
+      generating,
+      noteMode,
+      paused,
+      puzzle,
+      pushUndo,
+      selected,
+      values,
+    ],
+  );
 
   const handleErase = useCallback(() => {
     if (
@@ -379,7 +620,9 @@ export default function Home() {
       current.map((value, index) => (index === selected ? 0 : value)),
     );
     setNotes((current) =>
-      current.map((cellNotes, index) => (index === selected ? [] : cellNotes)),
+      current.map((cellNotes, index) =>
+        index === selected ? [] : cellNotes,
+      ),
     );
   }, [completed, generating, paused, puzzle, pushUndo, selected]);
 
@@ -392,11 +635,21 @@ export default function Home() {
   }, [completed, generating, paused, undoStack]);
 
   const handleHint = useCallback(() => {
-    if (!puzzle || paused || completed || generating || hints >= difficulty.hintLimit) return;
+    if (
+      !puzzle ||
+      paused ||
+      completed ||
+      generating ||
+      hints >= difficulty.hintLimit
+    ) {
+      return;
+    }
     const target =
       selected !== null && values[selected] !== puzzle.solution[selected]
         ? selected
-        : values.findIndex((value, index) => value !== puzzle.solution[index]);
+        : values.findIndex(
+            (value, index) => value !== puzzle.solution[index],
+          );
     if (target < 0) return;
     pushUndo();
     const digit = puzzle.solution[target];
@@ -407,598 +660,744 @@ export default function Home() {
       current.map((cellNotes, index) => (index === target ? [] : cellNotes)),
     );
     clearPeerNotes(target, digit);
-    setHints((count) => count + 1);
+    setHints((current) => current + 1);
     setSelected(target);
-    if (navigator.vibrate) navigator.vibrate(12);
-  }, [clearPeerNotes, completed, difficulty.hintLimit, generating, hints, paused, puzzle, pushUndo, selected, values]);
+    navigator.vibrate?.(10);
+  }, [
+    clearPeerNotes,
+    completed,
+    difficulty.hintLimit,
+    generating,
+    hints,
+    paused,
+    puzzle,
+    pushUndo,
+    selected,
+    values,
+  ]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (view !== "game" || gameStep !== "playing") return;
+      if (view !== "game") return;
       if (event.key >= "1" && event.key <= "9") {
         handleNumber(Number(event.key));
       } else if (event.key === "Backspace" || event.key === "Delete") {
         handleErase();
       } else if (event.key.toLowerCase() === "n") {
-        setNoteMode((value) => !value);
+        setNoteMode((current) => !current);
       } else if (event.key === "Escape") {
-        setPaused((value) => !value);
+        setPaused((current) => !current);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [gameStep, handleErase, handleNumber, view]);
+  }, [handleErase, handleNumber, view]);
 
   useEffect(() => {
-    if (!puzzle || completed || generating || gameStep !== "playing") return;
-    const solved = values.every((value, index) => value === puzzle.solution[index]);
+    if (
+      !puzzle ||
+      !session ||
+      completed ||
+      generating ||
+      completionHandled.current
+    ) {
+      return;
+    }
+    const solved = values.every(
+      (value, index) => value === puzzle.solution[index],
+    );
     if (!solved) return;
 
+    completionHandled.current = true;
     const completionFrame = window.requestAnimationFrame(() => {
       const result = calculateScore(difficulty, seconds, mistakes, hints);
-      const stageCompletion = completeStage(progression, selectedStageId);
-      setCompleted(true);
       setVictoryScore(result);
-      setProgression(stageCompletion.progression);
-      setPromotedStageId(stageCompletion.promotedStageId);
-      localStorage.setItem(PROGRESSION_KEY, JSON.stringify(stageCompletion.progression));
-      if (navigator.vibrate) navigator.vibrate([35, 50, 80]);
+      setCompleted(true);
+      setPaused(true);
+      localStorage.removeItem(ACTIVE_GAME_KEY);
+      navigator.vibrate?.([32, 48, 72]);
 
-      setStats((current) => {
-        const today = todayKey();
-        const streak =
-          current.lastPlayed === today
-            ? current.streak
-            : current.lastPlayed && isYesterday(current.lastPlayed)
-              ? current.streak + 1
-              : 1;
-        const currentBest = current.bestTimes[difficultyId];
-        const nextStats: Stats = {
-          ...current,
-          totalScore: current.totalScore + result.total,
-          gamesWon: current.gamesWon + 1,
-          perfectGames: current.perfectGames + (mistakes === 0 && hints === 0 ? 1 : 0),
-          streak,
-          lastPlayed: today,
-          bestTimes: {
-            ...current.bestTimes,
-            [difficultyId]: currentBest === null ? seconds : Math.min(currentBest, seconds),
-          },
-        };
-        localStorage.setItem(STATS_KEY, JSON.stringify(nextStats));
-        return nextStats;
-      });
+      if (session.mode === "daily") {
+        setRecords((current) => {
+          const day = current[session.dateKey] ?? {};
+          const next: DailyRecords = {
+            ...current,
+            [session.dateKey]: {
+              ...day,
+              [session.difficultyId]: updateAttempt(
+                day[session.difficultyId],
+                seconds,
+              ),
+            },
+          };
+          localStorage.setItem(DAILY_RECORDS_KEY, JSON.stringify(next));
+          return next;
+        });
+      } else {
+        setFreeRecords((current) => {
+          const next: FreeRecords = {
+            ...current,
+            [session.difficultyId]: updateAttempt(
+              current[session.difficultyId],
+              seconds,
+            ),
+          };
+          localStorage.setItem(FREE_RECORDS_KEY, JSON.stringify(next));
+          return next;
+        });
+      }
     });
 
     return () => window.cancelAnimationFrame(completionFrame);
-  }, [completed, difficulty, difficultyId, gameStep, generating, hints, mistakes, progression, puzzle, seconds, selectedStageId, values]);
-
-  const hasPuzzleProgress = useCallback(() =>
-    Boolean(puzzle?.puzzle.some((given, index) => given === 0 && values[index] !== 0)),
-  [puzzle, values]);
-
-  const chooseStage = (stage: Stage) => {
-    if (stage.order > progression.unlockedStage) return;
-    setSelectedStageId(stage.id);
-    setGameStep("difficulty");
-    setPuzzle(null);
-    setValues(Array(81).fill(0));
-  };
-
-  const chooseDifficulty = (nextDifficulty: DifficultyId) => {
-    setGameStep("playing");
-    startNewGame(nextDifficulty);
-  };
-
-  const leavePuzzle = () => {
-    if (hasPuzzleProgress() && !window.confirm("離開會放棄這一題目前的進度，確定返回難度選擇嗎？")) {
-      return;
-    }
-    setPaused(false);
-    setCompleted(false);
-    setVictoryScore(null);
-    setPuzzle(null);
-    setValues(Array(81).fill(0));
-    setGameStep("difficulty");
-  };
-
-  const replacePuzzle = () => {
-    if (hasPuzzleProgress() && !window.confirm("換一題會清除目前進度，確定繼續嗎？")) return;
-    startNewGame(difficultyId);
-  };
-
-  const returnToStageMap = () => {
-    setCompleted(false);
-    setVictoryScore(null);
-    setPromotedStageId(null);
-    setPuzzle(null);
-    setValues(Array(81).fill(0));
-    setGameStep("stages");
-    setView("game");
-  };
-
-  const continueToPromotedStage = () => {
-    if (!promotedStage) return;
-    setCompleted(false);
-    setVictoryScore(null);
-    setPuzzle(null);
-    setValues(Array(81).fill(0));
-    setSelectedStageId(promotedStage.id);
-    setPromotedStageId(null);
-    setGameStep("difficulty");
-  };
-
-  const saveProfile = () => {
-    const nextProfile: Profile = {
-      ...profileDraft,
-      name: profileDraft.name.trim().slice(0, 12) || "旅人",
-    };
-    setProfile(nextProfile);
-    setProfileDraft(nextProfile);
-    localStorage.setItem(PROFILE_KEY, JSON.stringify(nextProfile));
-    setShowProfileEditor(false);
-  };
+  }, [
+    completed,
+    difficulty,
+    generating,
+    hints,
+    mistakes,
+    puzzle,
+    seconds,
+    session,
+    values,
+  ]);
 
   const selectedValue = selected === null ? 0 : values[selected];
   const numberCounts = rangeNine().map(
     (digit) => values.filter((value) => value === digit).length,
   );
-  const rank = rankForScore(stats.totalScore);
-  const previousRankStart =
-    stats.totalScore >= 25_000
-      ? 25_000
-      : stats.totalScore >= 12_000
-        ? 12_000
-        : stats.totalScore >= 5_000
-          ? 5_000
-          : stats.totalScore >= 1_500
-            ? 1_500
-            : 0;
-  const rankProgress = Math.min(
-    100,
-    ((stats.totalScore - previousRankStart) / (rank.next - previousRankStart)) * 100,
+
+  const leaveGame = () => {
+    setPaused(true);
+    setCompleted(false);
+    setVictoryScore(null);
+    setView(session?.mode === "free" ? "free" : "daily");
+  };
+
+  const setTheme = (theme: ThemePreference) => {
+    setThemePreference(theme);
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ theme }));
+  };
+
+  const openDailyDate = (dateKey: string) => {
+    setSelectedDate(dateKey);
+    setView("daily");
+  };
+
+  const renderLevelCards = (mode: GameMode) => (
+    <div className="level-list">
+      {DIFFICULTIES.map((item) => {
+        const attempt =
+          mode === "daily"
+            ? records[selectedDate]?.[item.id]
+            : freeRecords[item.id];
+        const state = attempt
+          ? attempt.completions > 1
+            ? `最佳紀錄 · ${formatTime(attempt.bestSeconds)}`
+            : `已完成 · ${formatTime(attempt.bestSeconds)}`
+          : mode === "daily"
+            ? "尚未完成"
+            : "尚無紀錄";
+        return (
+          <button
+            className="level-card"
+            key={item.id}
+            onClick={() => startGame(mode, item.id)}
+            type="button"
+          >
+            <span className="level-name">
+              <strong>{item.label}</strong>
+              <small>{item.englishLabel}</small>
+            </span>
+            <span className={`level-state ${attempt ? "done" : "pending"}`}>
+              {state}
+            </span>
+            <LineIcon name="chevron-right" size={18} />
+          </button>
+        );
+      })}
+    </div>
   );
 
+  const selectedDayRecord = records[selectedDate] ?? {};
+  const selectedDayCount = Object.keys(selectedDayRecord).length;
+  const monthPrefix = `${calendarMonth.getFullYear()}-${String(
+    calendarMonth.getMonth() + 1,
+  ).padStart(2, "0")}`;
+  const monthRecords = Object.entries(records).filter(([key]) =>
+    key.startsWith(monthPrefix),
+  );
+  const monthChallengeDays = monthRecords.filter(
+    ([, record]) => Object.keys(record).length > 0,
+  ).length;
+  const monthCompleteDays = monthRecords.filter(
+    ([, record]) => Object.keys(record).length === DIFFICULTIES.length,
+  ).length;
+
+  const calendarDays = useMemo(() => {
+    const year = calendarMonth.getFullYear();
+    const month = calendarMonth.getMonth();
+    const firstDay = new Date(year, month, 1, 12).getDay();
+    const daysInMonth = new Date(year, month + 1, 0, 12).getDate();
+    return {
+      blanks: Array.from({ length: firstDay }, (_, index) => index),
+      days: Array.from({ length: daysInMonth }, (_, index) => index + 1),
+    };
+  }, [calendarMonth]);
+
   return (
-    <main className="app-shell">
-      <header className="topbar">
-        <button className="brand" onClick={() => setView("game")} aria-label="回到遊戲">
-          <span className="brand-mark" aria-hidden="true">序</span>
-          <span>
-            <strong>序日</strong>
-            <small>SUDOKU IN QUIET</small>
-          </span>
-        </button>
-        <button className="profile-chip" onClick={() => setShowProfileEditor(true)}>
-          <StageArtwork stage={profileStage} size={28} />
-          <span>{profile.name}</span>
-        </button>
-      </header>
+    <main
+      className="site81-app"
+      data-mode={effectiveMode}
+      style={paletteStyle}
+    >
+      <div className="phone-shell">
+        <div className="status-bar" aria-hidden="true">
+          <span>9:41</span>
+          <span>●●● ︎⌁ ▰</span>
+        </div>
 
-      {view === "game" && gameStep === "stages" && (
-        <section className="journey-view" aria-labelledby="stage-title">
-          <div className="welcome-row journey-welcome">
-            <div>
-              <p className="eyebrow">YOUR QUIET JOURNEY</p>
-              <h1 id="stage-title">先選一段旅程，<em>再開始。</em></h1>
-            </div>
-            <div className="unlock-count" aria-label={`已解鎖 ${progression.unlockedStage} 個關卡`}>
-              <strong>{progression.unlockedStage}</strong>
-              <small>／{STAGES.length} 解鎖</small>
-            </div>
-          </div>
+        <div className="screen">
+          {view === "home" && (
+            <>
+              <Mast
+                kicker={new Intl.DateTimeFormat("en-US", {
+                  weekday: "long",
+                  month: "short",
+                  day: "numeric",
+                })
+                  .format(parseDateKey(today))
+                  .toUpperCase()}
+                onSettings={() => setView("settings")}
+              />
+              <p className="tagline">81 格，不接受差不多。</p>
 
-          <FlowSteps current={1} />
-
-          <div className="stage-list">
-            {STAGES.map((stage) => {
-              const locked = stage.order > progression.unlockedStage;
-              const wins = progression.stageWins[stage.id];
-              return (
-                <button
-                  className={`stage-card ${locked ? "locked" : "unlocked"}`}
-                  disabled={locked}
-                  key={stage.id}
-                  onClick={() => chooseStage(stage)}
-                  aria-label={locked ? `${stage.label}，尚未解鎖` : `選擇第 ${stage.order} 章 ${stage.label}`}
+              <section className="feature-card primary-feature">
+                <div className="section-label">
+                  <span>每日挑戰</span>
+                  <span>{today.slice(5).replace("-", " · ")}</span>
+                </div>
+                <h2>今天，留一段時間給細節。</h2>
+                <div
+                  className="completion-dots"
+                  aria-label={`今日完成 ${Object.keys(records[today] ?? {}).length} 題，共三題`}
                 >
-                  <span className="stage-art-frame">
-                    <StageArtwork stage={stage} size={92} eager={stage.order === 1} />
-                    {locked && <span className="stage-lock"><LineIcon name="lock" size={17} /></span>}
-                  </span>
-                  <span className="stage-card-copy">
-                    <small>CHAPTER {String(stage.order).padStart(2, "0")} · {stage.englishLabel}</small>
-                    <strong>{stage.label}</strong>
-                    <span>{stage.description}</span>
-                    <i>{locked ? "完成上一章後解鎖" : wins > 0 ? `已完成 ${wins} 次 · 可再挑戰` : "可開始"}</i>
-                  </span>
-                  <LineIcon className="stage-chevron" name="chevron-right" size={20} />
+                  {DIFFICULTIES.map((item) => (
+                    <span
+                      className={records[today]?.[item.id] ? "done" : ""}
+                      key={item.id}
+                    />
+                  ))}
+                </div>
+                <p>三種難度，不限次數。完成任一題，就留下今天的挑戰紀錄。</p>
+                <button
+                  className="wide-button solid"
+                  onClick={() => openDailyDate(today)}
+                  type="button"
+                >
+                  進入今日挑戰
                 </button>
-              );
-            })}
-          </div>
+              </section>
 
-          <p className="stage-rule-note">已完成關卡可重複挑戰；每次都會重新隨機產生唯一解題目，並避開這台裝置最近 {PUZZLE_HISTORY_LIMIT.toLocaleString()} 題。</p>
-        </section>
-      )}
+              <section className="feature-card secondary-feature">
+                <div className="section-label">
+                  <span>自由遊玩</span>
+                  <span>FREE PLAY</span>
+                </div>
+                <h2>不限日期，照自己的節奏。</h2>
+                <p>挑一種現在適合的推理強度，隨時開始，不計入每日挑戰。</p>
+                <button
+                  className="wide-button"
+                  onClick={() => setView("free")}
+                  type="button"
+                >
+                  選擇難度
+                </button>
+              </section>
+            </>
+          )}
 
-      {view === "game" && gameStep === "difficulty" && (
-        <section className="difficulty-view" aria-labelledby="difficulty-title">
-          <div className="selection-topbar">
-            <button onClick={() => setGameStep("stages")} aria-label="返回關卡選擇">
-              <LineIcon name="arrow-left" size={20} />
-            </button>
-            <span>第 {String(selectedStage.order).padStart(2, "0")} 章</span>
-          </div>
-
-          <FlowSteps current={2} />
-
-          <div className="stage-spotlight">
-            <StageArtwork stage={selectedStage} size={108} eager />
-            <div>
-              <p className="eyebrow">{selectedStage.englishLabel}</p>
-              <h1>{selectedStage.label}</h1>
-              <p>{selectedStage.description}</p>
-            </div>
-          </div>
-
-          <div className="section-heading difficulty-heading">
-            <h2 id="difficulty-title">選擇難度</h2>
-            <span>5 LEVELS</span>
-          </div>
-
-          <div className="difficulty-list">
-            {DIFFICULTIES.map((item) => (
-              <button key={item.id} onClick={() => chooseDifficulty(item.id)}>
-                <span className="difficulty-index">{item.shortLabel}</span>
-                <span className="difficulty-copy">
-                  <strong>{item.label}</strong>
-                  <small>{item.description}</small>
-                  <span className="difficulty-meter" aria-label={`難度 ${item.level} 級`}>
-                    {Array.from({ length: 5 }, (_, index) => <i className={index < item.level ? "filled" : ""} key={index} />)}
-                  </span>
-                </span>
-                <span className="difficulty-facts">
-                  <small>線索 {item.clues}</small>
-                  <small>提示 {item.hintLimit} 次</small>
-                </span>
-                <LineIcon name="chevron-right" size={18} />
+          {view === "daily" && (
+            <>
+              <Mast
+                kicker="DAILY CHALLENGE"
+                onSettings={() => setView("settings")}
+              />
+              <section className="daily-heading">
+                <div>
+                  <p className="body-copy">{formatDate(selectedDate)}</p>
+                  <h2>今日三題</h2>
+                </div>
+                <div
+                  className="completion-dots"
+                  aria-label={`完成 ${selectedDayCount} 題，共三題`}
+                >
+                  {DIFFICULTIES.map((item) => (
+                    <span
+                      className={selectedDayRecord[item.id] ? "done" : ""}
+                      key={item.id}
+                    />
+                  ))}
+                </div>
+              </section>
+              <p className="body-copy">
+                完成任一難度即留下挑戰日；三題完成，日期標記為全數完成。過去日期也可以補玩。
+              </p>
+              {renderLevelCards("daily")}
+              <button
+                className="wide-button"
+                onClick={() => {
+                  const date = parseDateKey(selectedDate);
+                  setCalendarMonth(
+                    new Date(date.getFullYear(), date.getMonth(), 1, 12),
+                  );
+                  setView("calendar");
+                }}
+                type="button"
+              >
+                查看日期紀錄
               </button>
-            ))}
-          </div>
-        </section>
-      )}
+            </>
+          )}
 
-      {view === "game" && gameStep === "playing" && (
-        <section className="game-view" aria-label="數獨遊戲">
-          <FlowSteps current={3} />
+          {view === "free" && (
+            <>
+              <Mast
+                kicker="FREE PLAY"
+                onSettings={() => setView("settings")}
+              />
+              <section className="page-heading">
+                <p className="body-copy">自由遊玩</p>
+                <h2>現在想解多深？</h2>
+              </section>
+              <p className="body-copy">
+                不限場次，不影響每日挑戰紀錄。每次都會產生新的唯一解題目。
+              </p>
+              {renderLevelCards("free")}
+            </>
+          )}
 
-          <div className="game-route-bar">
-            <button className="route-back" onClick={leavePuzzle} aria-label="返回難度選擇">
-              <LineIcon name="arrow-left" size={19} />
-            </button>
-            <StageArtwork stage={selectedStage} size={48} eager />
-            <div>
-              <small>第 {String(selectedStage.order).padStart(2, "0")} 章 · {selectedStage.label}</small>
-              <strong>{difficulty.label}</strong>
-            </div>
-            <div className="hint-balance" aria-label={`剩餘提示 ${hintsRemaining} 次`}>
-              <small>提示</small>
-              <strong>{hintsRemaining}<i>／{difficulty.hintLimit}</i></strong>
-            </div>
-          </div>
-
-          <section className="play-card">
-            <div className="game-meta">
-              <div>
-                <span className="level-dot" aria-hidden="true" />
-                <strong>{difficulty.description}</strong>
-                <small>線索 {difficulty.clues} 格 · 唯一解</small>
-              </div>
-              <div className="timer-wrap">
-                <span>{formatTime(seconds)}</span>
+          {view === "calendar" && (
+            <>
+              <Mast
+                kicker="CHALLENGE LOG"
+                onSettings={() => setView("settings")}
+              />
+              <section className="calendar-heading">
                 <button
-                  onClick={() => setPaused((value) => !value)}
-                  aria-label={paused ? "繼續遊戲" : "暫停遊戲"}
+                  className="round-button"
+                  onClick={() =>
+                    setCalendarMonth(
+                      new Date(
+                        calendarMonth.getFullYear(),
+                        calendarMonth.getMonth() - 1,
+                        1,
+                        12,
+                      ),
+                    )
+                  }
+                  type="button"
+                  aria-label="上個月"
                 >
-                  <LineIcon name={paused ? "play" : "pause"} size={16} />
+                  <LineIcon name="arrow-left" size={18} />
                 </button>
-              </div>
-            </div>
-
-            <div
-              className={`sudoku-frame ${generating ? "is-generating" : ""}`}
-              aria-busy={generating}
-            >
-              <div className="sudoku-board" role="grid" aria-label="9 乘 9 數獨棋盤">
-                {values.map((value, index) => {
-                  const isGiven = Boolean(puzzle?.puzzle[index]);
-                  const row = Math.floor(index / 9) + 1;
-                  const column = (index % 9) + 1;
-                  const classNames = ["sudoku-cell"];
-                  if (isGiven) classNames.push("given");
-                  if (selected === index) classNames.push("selected");
-                  else if (selected !== null && isPeer(selected, index)) classNames.push("peer");
-                  if (selectedValue && value === selectedValue) classNames.push("same-value");
-                  if (value && puzzle && value !== puzzle.solution[index]) classNames.push("incorrect");
-                  if (errorCell === index) classNames.push("shake");
-
+                <div>
+                  <p className="body-copy">{calendarMonth.getFullYear()}</p>
+                  <h2>
+                    {new Intl.DateTimeFormat("en-US", {
+                      month: "long",
+                    })
+                      .format(calendarMonth)
+                      .toUpperCase()}
+                  </h2>
+                </div>
+                <button
+                  className="round-button next"
+                  onClick={() =>
+                    setCalendarMonth(
+                      new Date(
+                        calendarMonth.getFullYear(),
+                        calendarMonth.getMonth() + 1,
+                        1,
+                        12,
+                      ),
+                    )
+                  }
+                  type="button"
+                  aria-label="下個月"
+                >
+                  <LineIcon name="arrow-left" size={18} />
+                </button>
+              </section>
+              <div className="calendar-grid" aria-label="每日挑戰日期紀錄">
+                {["日", "一", "二", "三", "四", "五", "六"].map(
+                  (weekday) => (
+                    <span className="weekday" key={weekday}>
+                      {weekday}
+                    </span>
+                  ),
+                )}
+                {calendarDays.blanks.map((blank) => (
+                  <span className="calendar-day empty" key={`blank-${blank}`} />
+                ))}
+                {calendarDays.days.map((day) => {
+                  const dateKey = `${monthPrefix}-${String(day).padStart(2, "0")}`;
+                  const record = records[dateKey] ?? {};
+                  const count = Object.keys(record).length;
+                  const future = dateKey > today;
                   return (
                     <button
-                      key={index}
-                      className={classNames.join(" ")}
-                      onClick={() => !paused && setSelected(index)}
-                      role="gridcell"
-                      aria-label={`第 ${row} 列，第 ${column} 欄${value ? `，數字 ${value}` : "，空格"}`}
-                      aria-selected={selected === index}
-                      disabled={generating}
+                      className={[
+                        "calendar-day",
+                        dateKey === today ? "today" : "",
+                        count === DIFFICULTIES.length
+                          ? "complete"
+                          : count > 0
+                            ? "partial"
+                            : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      disabled={future}
+                      key={dateKey}
+                      onClick={() => openDailyDate(dateKey)}
+                      type="button"
+                      aria-label={`${dateKey}，${
+                        count === 3
+                          ? "三題完成"
+                          : count > 0
+                            ? `完成 ${count} 題`
+                            : "尚未挑戰"
+                      }`}
                     >
-                      {value ? (
-                        <span className="cell-value">{value}</span>
-                      ) : (
-                        <span className="cell-notes" aria-hidden="true">
-                          {rangeNine().map((digit) => (
-                            <i key={digit}>{notes[index]?.includes(digit) ? digit : ""}</i>
-                          ))}
-                        </span>
-                      )}
+                      {day}
                     </button>
                   );
                 })}
               </div>
-
-              {paused && !completed && (
-                <div className="pause-layer">
-                  <span aria-hidden="true"><LineIcon name="pause" size={34} /></span>
-                  <h2>先歇一會</h2>
-                  <p>時間已暫停，回來時再繼續。</p>
-                  <button onClick={() => setPaused(false)}>繼續遊戲</button>
+              <section className="calendar-summary">
+                <div>
+                  <strong>{monthChallengeDays}</strong>
+                  <span>本月挑戰</span>
                 </div>
-              )}
-
-              {generating && (
-                <div className="generating-layer" role="status">
-                  <span className="quiet-loader" aria-hidden="true" />
-                  <p>正在為你排列一題新的數獨…</p>
+                <div>
+                  <strong>{currentStreak(records)}</strong>
+                  <span>連續天數</span>
                 </div>
-              )}
-            </div>
+                <div>
+                  <strong>{monthCompleteDays}</strong>
+                  <span>全數完成</span>
+                </div>
+              </section>
+              <p className="calendar-note">
+                實心日期代表三題完成；小圓點代表至少完成一題。紀錄保存在這台裝置，過去日期可以補玩。
+              </p>
+            </>
+          )}
 
-            <div className="tool-row" aria-label="遊戲工具">
-              <button
-                className={noteMode ? "active" : ""}
-                onClick={() => setNoteMode((value) => !value)}
-                aria-pressed={noteMode}
-              >
-                <LineIcon className="tool-icon" name="note" size={20} />
-                <small>筆記</small>
-                {noteMode && <b>ON</b>}
-              </button>
-              <button onClick={handleUndo} disabled={!undoStack.length}>
-                <LineIcon className="tool-icon" name="undo" size={20} />
-                <small>復原</small>
-              </button>
-              <button onClick={handleErase}>
-                <LineIcon className="tool-icon" name="erase" size={20} />
-                <small>清除</small>
-              </button>
-              <button
-                onClick={handleHint}
-                disabled={hintsRemaining === 0 || generating || paused || completed}
-                aria-label={`使用提示，剩餘 ${hintsRemaining} 次`}
-              >
-                <LineIcon className="tool-icon" name="hint" size={20} />
-                <small>提示</small>
-                <b>{hintsRemaining}</b>
-              </button>
-            </div>
+          {view === "settings" && (
+            <>
+              <Mast
+                kicker="SETTINGS"
+                onSettings={() => setView("settings")}
+              />
+              <section className="page-heading">
+                <p className="body-copy">DESIGN FOR DESIGNER</p>
+                <h2>把畫面調成你的光線。</h2>
+              </section>
+              <section className="settings-card">
+                <div className="section-label">
+                  <span>顯示模式</span>
+                  <span>APPEARANCE</span>
+                </div>
+                <div className="theme-options">
+                  {(
+                    [
+                      ["system", "跟隨系統"],
+                      ["light", "淺色"],
+                      ["dark", "深色"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      className={themePreference === value ? "active" : ""}
+                      key={value}
+                      onClick={() => setTheme(value)}
+                      type="button"
+                      aria-pressed={themePreference === value}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <p>
+                  每個月會自動換一組低飽和色票；同月份所有手機一致，深色與淺色各有對應版本。
+                </p>
+              </section>
+              <section className="settings-card">
+                <div className="section-label">
+                  <span>離線遊玩</span>
+                  <span>ON DEVICE</span>
+                </div>
+                <h3>加入 iPhone 主畫面</h3>
+                <p>
+                  用 Safari 開啟網站，點分享，再選「加入主畫面」。首次載入後，沒有網路也能繼續玩。
+                </p>
+              </section>
+              <aside className="privacy-note">
+                <LineIcon name="lock" size={20} />
+                <p>
+                  挑戰日期、最佳時間與遊戲進度只保存在這台手機，不需要登入，也不會上傳。
+                </p>
+              </aside>
+            </>
+          )}
 
-            <div className="number-pad" aria-label="數字鍵盤">
-              {rangeNine().map((digit) => (
+          {view === "game" && session && (
+            <>
+              <header className="game-header">
                 <button
-                  key={digit}
-                  onClick={() => handleNumber(digit)}
-                  className={numberCounts[digit - 1] >= 9 ? "complete" : ""}
-                  disabled={numberCounts[digit - 1] >= 9 || generating || paused}
+                  className="round-button"
+                  onClick={leaveGame}
+                  type="button"
+                  aria-label="返回"
                 >
-                  {digit}
+                  <LineIcon name="arrow-left" size={19} />
                 </button>
-              ))}
-            </div>
+                <div>
+                  <p className="kicker">{difficulty.englishLabel}</p>
+                  <strong>{difficulty.label}</strong>
+                </div>
+                <button
+                  className="timer-button"
+                  onClick={() => setPaused((current) => !current)}
+                  type="button"
+                  aria-label={paused ? "繼續計時" : "暫停計時"}
+                >
+                  <LineIcon name="clock" size={15} />
+                  <span>{formatTime(seconds)}</span>
+                </button>
+              </header>
 
-            <div className="game-footnote">
-              <span>錯誤 {mistakes}</span>
-              <button onClick={replacePuzzle}>換一題</button>
-              <span>基礎分 {difficulty.baseScore.toLocaleString()}</span>
-            </div>
-          </section>
-        </section>
-      )}
+              <div
+                className={`sudoku-frame ${generating ? "generating" : ""}`}
+                aria-busy={generating}
+              >
+                <div className="sudoku-board" role="grid" aria-label="9 乘 9 數獨盤面">
+                  {values.map((value, index) => {
+                    const given = Boolean(puzzle?.puzzle[index]);
+                    const classNames = ["sudoku-cell"];
+                    if (given) classNames.push("given");
+                    if (selected === index) classNames.push("selected");
+                    else if (selected !== null && isPeer(selected, index)) {
+                      classNames.push("peer");
+                    }
+                    if (selectedValue && value === selectedValue) {
+                      classNames.push("same-value");
+                    }
+                    if (value && puzzle && value !== puzzle.solution[index]) {
+                      classNames.push("incorrect");
+                    }
+                    if (errorCell === index) classNames.push("shake");
+                    return (
+                      <button
+                        className={classNames.join(" ")}
+                        disabled={generating || paused}
+                        key={index}
+                        onClick={() => setSelected(index)}
+                        role="gridcell"
+                        type="button"
+                        aria-label={`第 ${Math.floor(index / 9) + 1} 列，第 ${
+                          (index % 9) + 1
+                        } 欄${value ? `，數字 ${value}` : "，空格"}`}
+                        aria-selected={selected === index}
+                      >
+                        {value ? (
+                          <span className="cell-value">{value}</span>
+                        ) : (
+                          <span className="cell-notes" aria-hidden="true">
+                            {rangeNine().map((digit) => (
+                              <i key={digit}>
+                                {notes[index]?.includes(digit) ? digit : ""}
+                              </i>
+                            ))}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
 
-      {view === "stats" && (
-        <section className="sub-view stats-view">
-          <p className="eyebrow">YOUR RHYTHM</p>
-          <h1>每一次專注，<em>都有留下。</em></h1>
+                {paused && !generating && !completed && (
+                  <div className="pause-layer">
+                    <LineIcon name="clock" size={28} />
+                    <h2>先停在這一格。</h2>
+                    <p>時間已暫停，回來再繼續。</p>
+                    <button
+                      className="wide-button solid"
+                      onClick={() => setPaused(false)}
+                      type="button"
+                    >
+                      繼續遊戲
+                    </button>
+                  </div>
+                )}
 
-          <div className="score-hero">
-            <div>
-              <small>累積積分</small>
-              <strong>{stats.totalScore.toLocaleString()}</strong>
-            </div>
-            <div className="rank-seal">
-              <span>{rank.name.slice(0, 1)}</span>
-              <small>{rank.name}</small>
-            </div>
-            <div className="rank-progress">
-              <i style={{ width: `${rankProgress}%` }} />
-            </div>
-            <p>距離下一階還有 {(rank.next - stats.totalScore).toLocaleString()} 分</p>
-          </div>
+                {generating && (
+                  <div className="pause-layer" role="status">
+                    <span className="loader" aria-hidden="true" />
+                    <p>正在排列一題新的數獨…</p>
+                  </div>
+                )}
+              </div>
 
-          <div className="stat-grid">
-            <article><strong>{stats.gamesWon}</strong><span>完成題數</span></article>
-            <article><strong>{stats.perfectGames}</strong><span>零失誤</span></article>
-            <article><strong>{stats.streak}</strong><span>連續日</span></article>
-          </div>
+              <div className="action-grid" aria-label="遊戲工具">
+                <button
+                  disabled={!undoStack.length || paused}
+                  onClick={handleUndo}
+                  type="button"
+                >
+                  <LineIcon name="undo" size={19} />
+                  <small>復原</small>
+                </button>
+                <button onClick={handleErase} type="button" disabled={paused}>
+                  <LineIcon name="erase" size={19} />
+                  <small>清除</small>
+                </button>
+                <button
+                  className={noteMode ? "active" : ""}
+                  onClick={() => setNoteMode((current) => !current)}
+                  type="button"
+                  disabled={paused}
+                  aria-pressed={noteMode}
+                >
+                  <LineIcon name="note" size={19} />
+                  <small>筆記</small>
+                </button>
+                <button
+                  disabled={hintsRemaining === 0 || paused}
+                  onClick={handleHint}
+                  type="button"
+                  aria-label={`提示，剩餘 ${hintsRemaining} 次`}
+                >
+                  <LineIcon name="hint" size={19} />
+                  <small>提示 {hintsRemaining}</small>
+                </button>
+              </div>
 
-          <section className="journey-summary">
-            <div className="section-heading"><h2>關卡進度</h2><span>JOURNEY</span></div>
-            <div className="journey-progress-copy">
-              <strong>{progression.unlockedStage}／{STAGES.length}</strong>
-              <span>已解鎖章節</span>
-            </div>
-            <div className="journey-progress-bar">
-              <i style={{ width: `${(progression.unlockedStage / STAGES.length) * 100}%` }} />
-            </div>
-            <div className="journey-stage-dots" aria-label="關卡解鎖狀態">
-              {STAGES.map((stage) => (
-                <span className={stage.order <= progression.unlockedStage ? "unlocked" : ""} key={stage.id}>
-                  {String(stage.order).padStart(2, "0")}
+              <div className="number-grid" aria-label="數字選擇">
+                {rangeNine().map((digit) => (
+                  <button
+                    className={numberCounts[digit - 1] >= 9 ? "complete" : ""}
+                    disabled={
+                      numberCounts[digit - 1] >= 9 || generating || paused
+                    }
+                    key={digit}
+                    onClick={() => handleNumber(digit)}
+                    type="button"
+                  >
+                    {digit}
+                  </button>
+                ))}
+              </div>
+              <div className="game-footnote">
+                <span>錯誤 {mistakes}</span>
+                <span>
+                  {session.mode === "daily"
+                    ? formatDate(session.dateKey)
+                    : "自由遊玩"}
                 </span>
-              ))}
-            </div>
-          </section>
-
-          <section className="best-times">
-            <div className="section-heading">
-              <h2>最快紀錄</h2>
-              <span>BEST TIME</span>
-            </div>
-            {DIFFICULTIES.map((item) => (
-              <div key={item.id}>
-                <span><i>{item.shortLabel}</i>{item.label}</span>
-                <strong>{stats.bestTimes[item.id] === null ? "—" : formatTime(stats.bestTimes[item.id]!)}</strong>
               </div>
-            ))}
-          </section>
-        </section>
-      )}
+            </>
+          )}
+        </div>
 
-      {view === "profile" && (
-        <section className="sub-view profile-view">
-          <p className="eyebrow">A SPACE OF YOUR OWN</p>
-          <h1>把這段安靜，<em>調成你的樣子。</em></h1>
-          <button className="profile-card" onClick={() => setShowProfileEditor(true)}>
-            <span><StageArtwork stage={profileStage} size={54} /></span>
-            <div><strong>{profile.name}</strong><small>編輯名稱與圖像頭像</small></div>
-            <LineIcon name="chevron-right" size={20} />
-          </button>
-
-          <section className="preference-card">
-            <div className="section-heading"><h2>遊戲偏好</h2><span>GAME</span></div>
-            <button onClick={returnToStageMap}>
-              <span>選擇關卡</span><strong>已解鎖 {progression.unlockedStage}／{STAGES.length}</strong>
+        {view !== "game" && (
+          <nav className="bottom-nav" aria-label="主要導覽">
+            <button
+              className={view === "home" || view === "daily" || view === "free" ? "active" : ""}
+              onClick={() => setView("home")}
+              type="button"
+            >
+              <LineIcon name="home" size={19} />
+              <small>首頁</small>
             </button>
-            <div><span>錯誤提醒</span><strong>即時</strong></div>
-            <div><span>資料儲存</span><strong>此裝置</strong></div>
-          </section>
+            <button
+              className={view === "calendar" ? "active" : ""}
+              onClick={() => setView("calendar")}
+              type="button"
+            >
+              <LineIcon name="calendar" size={19} />
+              <small>紀錄</small>
+            </button>
+            <button
+              className={view === "settings" ? "active" : ""}
+              onClick={() => setView("settings")}
+              type="button"
+            >
+              <LineIcon name="settings" size={19} />
+              <small>設定</small>
+            </button>
+          </nav>
+        )}
 
-          <aside className="privacy-note">
-            <LineIcon name="lock" size={23} />
-            <p><strong>保留你的安靜。</strong>名稱、頭像、關卡與成績目前只保存在這台裝置，不會上傳。</p>
-          </aside>
-
-          <aside className="device-transfer-note">
-            <LineIcon name="profile" size={23} />
-            <p><strong>準備換裝置？</strong>目前紀錄不會自動帶到新裝置。若要跨裝置使用，必須先加入帳號登入與後端資料庫同步。</p>
-          </aside>
-        </section>
-      )}
-
-      <nav className="bottom-nav" aria-label="主要導覽">
-        <button className={view === "game" ? "active" : ""} onClick={() => setView("game")}>
-          <LineIcon name="game" size={20} /><small>遊戲</small>
-        </button>
-        <button className={view === "stats" ? "active" : ""} onClick={() => setView("stats")}>
-          <LineIcon name="stats" size={20} /><small>成績</small>
-        </button>
-        <button className={view === "profile" ? "active" : ""} onClick={() => setView("profile")}>
-          <LineIcon name="profile" size={20} /><small>我的</small>
-        </button>
-      </nav>
-
-      {showProfileEditor && (
-        <div className="modal-backdrop" role="presentation">
-          <section className="profile-modal" role="dialog" aria-modal="true" aria-labelledby="profile-title">
-            <button className="modal-close" onClick={() => setShowProfileEditor(false)} aria-label="關閉">×</button>
-            <p className="eyebrow">MAKE IT YOURS</p>
-            <h2 id="profile-title">這一格，<em>是你的。</em></h2>
-            <label htmlFor="player-name">使用者名稱</label>
-            <input
-              id="player-name"
-              value={profileDraft.name}
-              onChange={(event) => setProfileDraft((current) => ({ ...current, name: event.target.value }))}
-              placeholder="輸入你的名字"
-              maxLength={12}
-              autoComplete="nickname"
-            />
-            <span className="field-label">選擇圖像頭像</span>
-            <div className="avatar-grid">
-              {STAGES.map((stage) => (
-                <button
-                  key={stage.id}
-                  className={profileDraft.avatar === stage.id ? "active" : ""}
-                  onClick={() => setProfileDraft((current) => ({ ...current, avatar: stage.id }))}
-                  aria-label={`選擇 ${stage.label} 頭像`}
-                  aria-pressed={profileDraft.avatar === stage.id}
-                >
-                  <StageArtwork stage={stage} size={48} />
-                </button>
-              ))}
-            </div>
-            <button className="primary-button" onClick={saveProfile}>儲存我的設定</button>
-          </section>
-        </div>
-      )}
-
-      {completed && victoryScore && (
-        <div className="modal-backdrop victory-backdrop">
-          <div className="confetti" aria-hidden="true">
-            {Array.from({ length: 18 }, (_, index) => (
-              <i key={index} style={{ "--i": index } as CSSProperties} />
-            ))}
+        {completed && victoryScore && session && (
+          <div className="modal-backdrop">
+            <section
+              className="completion-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="completion-title"
+            >
+              <div className="result-mark" aria-hidden="true">
+                81
+              </div>
+              <p className="kicker">BEAUTIFULLY DONE</p>
+              <h2 id="completion-title">不差一格。</h2>
+              <p>
+                你完成了「{difficulty.label} {difficulty.englishLabel}」，
+                留下 {formatTime(seconds)} 的專注時間。
+              </p>
+              <div className="result-stats">
+                <div>
+                  <strong>{formatTime(seconds)}</strong>
+                  <span>本次時間</span>
+                </div>
+                <div>
+                  <strong>{mistakes}</strong>
+                  <span>錯誤</span>
+                </div>
+                <div>
+                  <strong>{hints}</strong>
+                  <span>提示</span>
+                </div>
+              </div>
+              <button
+                className="wide-button solid"
+                onClick={() =>
+                  startGame(
+                    session.mode,
+                    session.difficultyId,
+                    session.dateKey,
+                  )
+                }
+                type="button"
+              >
+                再玩一場
+              </button>
+              <button
+                className="wide-button"
+                onClick={() => {
+                  setCompleted(false);
+                  setVictoryScore(null);
+                  setView(session.mode === "daily" ? "daily" : "free");
+                }}
+                type="button"
+              >
+                返回難度選擇
+              </button>
+            </section>
           </div>
-          <section className="victory-modal" role="dialog" aria-modal="true" aria-labelledby="victory-title">
-            <div className="victory-orbit" aria-hidden="true"><span><LineIcon name="check" size={25} /></span></div>
-            <p className="eyebrow">BEAUTIFULLY DONE</p>
-            <h2 id="victory-title">完成了，<em>{profile.name}。</em></h2>
-            <p className="victory-copy">你完成了「{selectedStage.label}」的一題數獨，留下 {formatTime(seconds)} 的專注時間。</p>
-
-            {promotedStage && (
-              <div className="promotion-card">
-                <StageArtwork stage={promotedStage} size={76} eager />
-                <div><small>NEW CHAPTER</small><strong>已解鎖 · {promotedStage.label}</strong><span>{promotedStage.description}</span></div>
-              </div>
-            )}
-
-            {!promotedStage && selectedStage.order === STAGES.length && (
-              <p className="final-stage-note">五個章節都已解鎖，你可以自由選擇喜歡的關卡與難度繼續挑戰。</p>
-            )}
-
-            <strong className="points-earned">+{victoryScore.total.toLocaleString()}<small>本題積分</small></strong>
-            <div className="score-breakdown">
-              <span>基礎分 <b>+{difficulty.baseScore}</b></span>
-              <span>時間獎勵 <b>+{victoryScore.timeBonus}</b></span>
-              {victoryScore.cleanBonus > 0 && <span>零失誤 <b>+{victoryScore.cleanBonus}</b></span>}
-              {victoryScore.penalties > 0 && <span>提示／錯誤 <b>−{victoryScore.penalties}</b></span>}
-            </div>
-            {promotedStage ? (
-              <div className="victory-action-stack">
-                <button className="primary-button" onClick={continueToPromotedStage}>選擇下一章難度</button>
-                <button className="secondary-button" onClick={() => startNewGame(difficultyId)}>再挑戰本章</button>
-              </div>
-            ) : (
-              <button className="primary-button" onClick={() => startNewGame(difficultyId)}>同章再玩一題</button>
-            )}
-            <p className="victory-replay-note">再次挑戰會依目前難度重新產生題目，不會沿用剛完成的盤面。</p>
-            <button className="text-button" onClick={returnToStageMap}>回到關卡地圖</button>
-          </section>
-        </div>
-      )}
+        )}
+      </div>
     </main>
   );
-}
-
-function rangeNine(): number[] {
-  return Array.from({ length: 9 }, (_, index) => index + 1);
 }
